@@ -1,0 +1,379 @@
+version: 1
+
+# ---------------------------------------------------------------------------------------
+# Governed tables (the only tables the system may query) and their PII columns.
+# ---------------------------------------------------------------------------------------
+tables:
+  - name: fact_sales
+    description: One row per order line.
+  - name: fact_returns
+    description: One row per returned order line (full or partial return).
+  - name: fact_inventory
+    description: Weekly (Monday) stock snapshot for the tracked products of every store.
+  - name: fact_marketing
+    description: Daily marketing spend, impressions and clicks per campaign.
+  - name: dim_store
+    description: Stores with region, country and format.
+  - name: dim_product
+    description: Products with category, brand, list price and unit cost.
+  - name: dim_customer
+    description: Customers. Contains personal data; the PII columns are blocked for every role without pii access.
+    pii_columns: [full_name, email, phone]
+
+# ---------------------------------------------------------------------------------------
+# Dimensions: how metrics can be sliced. Values are the governed vocabulary.
+# ---------------------------------------------------------------------------------------
+dimensions:
+  - name: region
+    description: Sales region of the store.
+    synonyms: [territory, geography, area]
+    values: [NA, EMEA, APAC, LATAM]
+  - name: country
+    description: Country of the store (ISO-like code).
+    values: [US, CA, UK, DE, FR, AE, JP, AU, IN, SG, BR, MX]
+  - name: store
+    description: Store name.
+  - name: store_format
+    description: Store format.
+    synonyms: [format]
+    values: [flagship, standard, outlet]
+  - name: channel
+    description: Sales or marketing channel.
+    synonyms: [sales channel]
+    values: [in_store, online, marketplace]
+  - name: category
+    description: Top-level product category.
+    synonyms: [product category]
+    values: [Apparel, Outerwear, Footwear, Electronics, Home, Beauty, Sports, Accessories]
+  - name: subcategory
+    description: Product subcategory.
+    values: [Tops, Bottoms, Jackets, Coats, Sneakers, Boots, Audio, Wearables, Kitchen, Decor, Skincare, Fragrance, Fitness, Outdoor, Bags, Watches]
+  - name: brand
+    description: Product brand.
+    values: [Aurora, Zenith, Meridian, NorthPeak, Stride, Voltix, Lumen, Hearth, Velour]
+  - name: product
+    description: Product name.
+  - name: segment
+    description: Customer segment.
+    synonyms: [customer segment]
+    values: [Consumer, Premium, Wholesale]
+  - name: customer_country
+    description: Country of the customer.
+    values: [US, CA, UK, DE, FR, AE, JP, AU, IN, SG, BR, MX]
+  - name: campaign
+    description: Marketing campaign.
+    values: [search_brand, search_generic, social_paid, email_crm, marketplace_ads, local_print, out_of_home]
+  - name: return_reason
+    description: Reason given for a return.
+    synonyms: [reason]
+    values: [wrong_size, defective, not_as_described, changed_mind]
+
+# ---------------------------------------------------------------------------------------
+# Entities: one per fact table. The fact table is always aliased "f".
+# ---------------------------------------------------------------------------------------
+entities:
+  - name: sales
+    table: fact_sales
+    description: One row per order line; revenue is attributed to the order date.
+    time_column: order_date
+    joins:
+      - {alias: store, table: dim_store, on: "f.store_id = store.store_id"}
+      - {alias: product, table: dim_product, on: "f.product_id = product.product_id"}
+      - {alias: customer, table: dim_customer, on: "f.customer_id = customer.customer_id"}
+    dimensions:
+      region: store.region
+      country: store.country
+      store: store.store_name
+      store_format: store.store_format
+      channel: f.channel
+      category: product.category
+      subcategory: product.subcategory
+      brand: product.brand
+      product: product.product_name
+      segment: customer.segment
+      customer_country: customer.country
+
+  - name: returns
+    table: fact_returns
+    description: One row per returned order line; refunds are attributed to the return date.
+    time_column: return_date
+    joins:
+      - {alias: store, table: dim_store, on: "f.store_id = store.store_id"}
+      - {alias: product, table: dim_product, on: "f.product_id = product.product_id"}
+    dimensions:
+      region: store.region
+      country: store.country
+      store: store.store_name
+      store_format: store.store_format
+      channel: f.channel
+      category: product.category
+      subcategory: product.subcategory
+      brand: product.brand
+      product: product.product_name
+      return_reason: f.reason
+
+  - name: inventory
+    table: fact_inventory
+    description: Weekly stock snapshots (Mondays) of the tracked products.
+    time_column: snapshot_date
+    joins:
+      - {alias: store, table: dim_store, on: "f.store_id = store.store_id"}
+      - {alias: product, table: dim_product, on: "f.product_id = product.product_id"}
+    dimensions:
+      region: store.region
+      country: store.country
+      store: store.store_name
+      store_format: store.store_format
+      category: product.category
+      subcategory: product.subcategory
+      brand: product.brand
+      product: product.product_name
+
+  - name: marketing
+    table: fact_marketing
+    description: Daily marketing activity per campaign (global, not split by region).
+    time_column: date
+    dimensions:
+      channel: f.channel
+      campaign: f.campaign
+
+# ---------------------------------------------------------------------------------------
+# Metrics. "simple" metrics aggregate one fact table; "derived" metrics are arithmetic over
+# other metrics (they may combine different fact tables, joined on the shared dimensions).
+# ---------------------------------------------------------------------------------------
+metrics:
+  # ---- sales ----
+  - name: revenue
+    description: Net revenue after discounts, before returns.
+    kind: simple
+    entity: sales
+    expression: "SUM(f.net_amount)"
+    unit: currency
+    synonyms: [sales, net sales, net revenue, turnover]
+    owner: finance
+    certified: true
+  - name: gross_revenue
+    description: Revenue at list price, before discounts.
+    kind: simple
+    entity: sales
+    expression: "SUM(f.gross_amount)"
+    unit: currency
+    synonyms: [gross sales, list revenue]
+    owner: finance
+    certified: true
+  - name: discounts
+    description: Total discount given.
+    kind: simple
+    entity: sales
+    expression: "SUM(f.discount_amount)"
+    unit: currency
+    synonyms: [discount amount, discount value]
+    owner: finance
+    certified: true
+  - name: cogs
+    description: Cost of goods sold (unit cost times quantity).
+    kind: simple
+    entity: sales
+    expression: "SUM(f.cost_amount)"
+    unit: currency
+    synonyms: [cost of goods sold, cost of sales]
+    owner: finance
+    certified: true
+  - name: units
+    description: Units sold.
+    kind: simple
+    entity: sales
+    expression: "SUM(f.quantity)"
+    unit: units
+    synonyms: [units sold, quantity sold]
+    owner: merchandising
+    certified: true
+  - name: orders
+    description: Number of distinct orders.
+    kind: simple
+    entity: sales
+    expression: "COUNT(DISTINCT f.order_id)"
+    unit: count
+    synonyms: [order count, number of orders, transactions]
+    owner: finance
+    certified: true
+  - name: customers
+    description: Number of distinct customers who ordered.
+    kind: simple
+    entity: sales
+    expression: "COUNT(DISTINCT f.customer_id)"
+    unit: count
+    synonyms: [active customers, buyers]
+    owner: marketing
+    certified: true
+
+  - name: gross_margin
+    description: Revenue minus cost of goods sold.
+    kind: derived
+    expression: "revenue - cogs"
+    unit: currency
+    synonyms: [gross profit, profit]
+    owner: finance
+    certified: true
+  - name: gross_margin_pct
+    description: Gross margin as a share of revenue.
+    kind: derived
+    expression: "gross_margin / revenue"
+    unit: ratio
+    synonyms: [margin percent, margin pct, gross margin percentage, margin rate]
+    owner: finance
+    certified: true
+  - name: discount_rate
+    description: Discounts as a share of gross revenue.
+    kind: derived
+    expression: "discounts / gross_revenue"
+    unit: ratio
+    synonyms: [discount percentage, discount share]
+    owner: finance
+    certified: true
+  - name: aov
+    description: Average order value (revenue per order).
+    kind: derived
+    expression: "revenue / orders"
+    unit: currency
+    synonyms: [average order value, basket value, average basket]
+    owner: finance
+    certified: true
+  - name: units_per_order
+    description: Average units per order.
+    kind: derived
+    expression: "units / orders"
+    unit: units
+    synonyms: [basket size, items per order]
+    owner: merchandising
+    certified: false
+    caveats: Draft definition, not yet certified by merchandising.
+  - name: revenue_per_customer
+    description: Revenue divided by distinct customers in the same slice.
+    kind: derived
+    expression: "revenue / customers"
+    unit: currency
+    synonyms: [revenue per buyer, arpu]
+    owner: marketing
+    certified: false
+    caveats: Draft definition. Customers are counted within each slice, so values are not additive across slices.
+
+  # ---- returns ----
+  - name: refunds
+    description: Refund value of returns, attributed to the return date.
+    kind: simple
+    entity: returns
+    expression: "SUM(f.refund_amount)"
+    unit: currency
+    synonyms: [refund amount, returns value, refunded amount]
+    owner: finance
+    certified: true
+  - name: returned_units
+    description: Units returned, attributed to the return date.
+    kind: simple
+    entity: returns
+    expression: "SUM(f.quantity)"
+    unit: units
+    synonyms: [units returned]
+    owner: merchandising
+    certified: true
+  - name: return_rate
+    description: Refunds booked in the period divided by revenue of the same period.
+    kind: derived
+    expression: "refunds / revenue"
+    unit: ratio
+    synonyms: [refund rate, returns rate]
+    owner: finance
+    certified: true
+    caveats: Cash basis. Refunds are counted when the return happens, revenue when the order happens, so the rate can exceed the true share for a period after a spike in sales.
+  - name: unit_return_rate
+    description: Returned units divided by units sold in the same period.
+    kind: derived
+    expression: "returned_units / units"
+    unit: ratio
+    synonyms: [return rate by units]
+    owner: merchandising
+    certified: true
+    caveats: Cash basis, same timing caveat as return_rate.
+
+  # ---- inventory ----
+  - name: stockout_rate
+    description: Share of store-product stock snapshots with zero units on hand.
+    kind: simple
+    entity: inventory
+    expression: "AVG(CASE WHEN f.on_hand_units = 0 THEN 1.0 ELSE 0.0 END)"
+    unit: ratio
+    synonyms: [out of stock rate, oos rate, stockouts]
+    owner: supply_chain
+    certified: true
+    caveats: Based on the tracked products only (weekly Monday snapshots).
+  - name: avg_on_hand_units
+    description: Average units on hand per store-product snapshot.
+    kind: simple
+    entity: inventory
+    expression: "AVG(f.on_hand_units)"
+    unit: units
+    synonyms: [average stock, avg inventory]
+    owner: supply_chain
+    certified: true
+
+  # ---- marketing ----
+  - name: marketing_spend
+    description: Marketing spend.
+    kind: simple
+    entity: marketing
+    expression: "SUM(f.spend)"
+    unit: currency
+    synonyms: [ad spend, marketing cost, media spend]
+    owner: marketing
+    certified: true
+  - name: impressions
+    description: Ad impressions.
+    kind: simple
+    entity: marketing
+    expression: "SUM(f.impressions)"
+    unit: count
+    owner: marketing
+    certified: true
+  - name: clicks
+    description: Ad clicks.
+    kind: simple
+    entity: marketing
+    expression: "SUM(f.clicks)"
+    unit: count
+    owner: marketing
+    certified: true
+  - name: ctr
+    description: Click-through rate (clicks per impression).
+    kind: derived
+    expression: "clicks / impressions"
+    unit: ratio
+    synonyms: [click through rate]
+    owner: marketing
+    certified: true
+  - name: cpc
+    description: Cost per click.
+    kind: derived
+    expression: "marketing_spend / clicks"
+    unit: currency
+    synonyms: [cost per click]
+    owner: marketing
+    certified: true
+  - name: roas
+    description: Revenue per unit of marketing spend, joined on the shared dimensions (channel, time).
+    kind: derived
+    expression: "revenue / marketing_spend"
+    unit: multiple
+    synonyms: [return on ad spend, return on marketing spend]
+    owner: marketing
+    certified: true
+    caveats: Revenue is not attributed to campaigns, so ROAS is only available by channel and time, not by campaign.
+  - name: marketing_pct_of_revenue
+    description: Marketing spend as a share of revenue.
+    kind: derived
+    expression: "marketing_spend / revenue"
+    unit: ratio
+    synonyms: [marketing share of revenue, marketing to sales ratio]
+    owner: marketing
+    certified: false
+    caveats: Draft definition.
