@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "metricmind"
+version = "0.1.0"
+description = "Governed analytics copilot: certified metrics, policy-checked SQL, cited RAG, verified answers."
+requires-python = ">=3.10"
+dependencies = [
+  "pydantic>=2.6",
+  "pydantic-settings>=2.2",
+  "pyyaml>=6.0",
+  "duckdb>=1.0",
+  "numpy>=1.26",
+  "pandas>=2.1",
+  "sqlglot>=25.0",
+  "httpx>=0.27",
+  "typer>=0.12",
+  "rich>=13.7",
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.29",
+  "boto3>=1.34",
+  "prometheus-client>=0.20",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-cov>=5.0", "ruff>=0.4"]
+ml = ["torch>=2.2"]
+graph = ["langgraph>=0.2"]
+llamaindex = ["llama-index-core>=0.11"]
+pgvector = ["psycopg[binary]>=3.1"]
+
+[project.scripts]
+metricmind = "metricmind.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+  "integration: needs docker services (LocalStack, Postgres) or a local Ollama",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["B008"]
