@@ -159,7 +159,8 @@ def _build_customers(rng: np.random.Generator, n: int) -> tuple[pd.DataFrame, np
         "email": [f"{f.lower()}.{l.lower()}{i}@example.com" for i, (f, l) in enumerate(zip(first, last), 1)],
         "phone": [f"+1-555-{int(a)}-{int(b)}" for a, b in zip(rng.integers(100, 999, n), rng.integers(1000, 9999, n))],
     })
-    activity = rng.lognormal(0, 1.0, size=n) * np.array({"Consumer": 1.0, "Premium": 2.0, "Wholesale": 3.0}[s] for s in seg)
+    weight = {"Consumer": 1.0, "Premium": 2.0, "Wholesale": 3.0}
+    activity = rng.lognormal(0, 1.0, size=n) * np.array([weight[s] for s in seg])
     return df, activity / activity.sum()
 
 
