@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import re
+from .cli_docs import docs_app
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, List, Optional
@@ -35,6 +36,7 @@ app.add_typer(catalog_app, name="catalog")
 app.add_typer(metrics_app, name="metrics")
 app.add_typer(policy_app, name="policy")
 app.add_typer(audit_app, name="audit")
+app.add_typer(docs_app, name="docs")
 
 ROLE_OPT = typer.Option("analyst", "--role", "-r", help="role to act as (see: metricmind policy roles)")
 
