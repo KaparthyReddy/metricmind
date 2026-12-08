@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     # ---- embeddings and vector store ----
     embed_backend: Literal["hash", "ollama"] = "hash"
     embed_model: str = "nomic-embed-text"
-    embed_dim: int = 256                      # dimension of the hash embedder
+    embed_dim: int = 1024                      # dimension of the hash embedder
     vector_backend: Literal["local", "pgvector"] = "local"
     pg_dsn: str = "postgresql://metricmind:metricmind@localhost:5432/metricmind"
 
@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     @property
     def warehouse_path(self) -> Path:
         return self.var_dir / "warehouse.duckdb"
+
+    @property
+    def index_dir(self) -> Path:
+        return self.var_dir / "index"
 
 
 @lru_cache(maxsize=1)
