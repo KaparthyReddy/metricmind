@@ -1,0 +1,71 @@
+version: 1
+
+defaults:
+  max_rows: 1000            # rows returned to a caller
+  max_joins: 8              # ad-hoc SQL only
+  max_subquery_depth: 4
+  max_sql_chars: 6000
+  max_nodes: 3000
+
+# doc_access is used by the document search in the next batches:
+#   public < internal < restricted
+roles:
+  admin:
+    description: Platform administrators. Everything, including personal data.
+    tables: ["*"]
+    metrics: ["*"]
+    dimensions: ["*"]
+    pii: true
+    certified_only: false
+    allow_sql: true
+    max_rows: 5000
+    doc_access: [public, internal, restricted]
+
+  exec:
+    description: Executives. All business data, no personal data, certified metrics only, no free SQL.
+    tables: ["*"]
+    metrics: ["*"]
+    dimensions: ["*"]
+    pii: false
+    certified_only: true
+    allow_sql: false
+    max_rows: 1000
+    doc_access: [public, internal, restricted]
+
+  analyst:
+    description: Analysts. All business data, no personal data. May use draft metrics (flagged in answers).
+    tables: ["*"]
+    metrics: ["*"]
+    dimensions: ["*"]
+    pii: false
+    certified_only: false
+    allow_sql: true
+    max_rows: 1000
+    doc_access: [public, internal]
+
+  regional_manager_emea:
+    description: Regional manager for EMEA. Only EMEA stores and what was sold, returned or stocked there. No marketing data. Customers are not regional, so dim_customer is unfiltered (personal columns stay blocked).
+    tables: [fact_sales, fact_returns, fact_inventory, dim_store, dim_product, dim_customer]
+    metrics: ["*"]
+    dimensions: ["*"]
+    pii: false
+    certified_only: true
+    allow_sql: true
+    max_rows: 500
+    row_filters:
+      fact_sales: "store_id IN (SELECT store_id FROM dim_store WHERE region = 'EMEA')"
+      fact_returns: "store_id IN (SELECT store_id FROM dim_store WHERE region = 'EMEA')"
+      fact_inventory: "store_id IN (SELECT store_id FROM dim_store WHERE region = 'EMEA')"
+      dim_store: "region = 'EMEA'"
+    doc_access: [public, internal]
+
+  viewer:
+    description: Read-only viewer. Certified metrics on sales and returns by store and product; no customer data, no free SQL.
+    tables: [fact_sales, fact_returns, dim_store, dim_product]
+    metrics: ["*"]
+    dimensions: ["*"]
+    pii: false
+    certified_only: true
+    allow_sql: false
+    max_rows: 200
+    doc_access: [public]
