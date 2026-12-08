@@ -95,13 +95,13 @@ LAST = ["Smith", "Garcia", "Khan", "Nguyen", "Muller", "Rossi", "Tanaka", "Silva
 
 # (channel, campaign, base daily spend at scale 1, CPM, CTR, first day)
 CAMPAIGNS = [
-    ("online", "search_brand", 2200, 6.0, 0.045, ev.START),
-    ("online", "search_generic", 3500, 9.0, 0.022, ev.START),
-    ("online", "social_paid", 2700, 7.0, 0.012, ev.START),
-    ("online", "email_crm", 750, 1.5, 0.030, ev.START),
-    ("marketplace", "marketplace_ads", 1700, 5.0, 0.020, ev.MARKETPLACE_LAUNCH["APAC"]),
-    ("in_store", "local_print", 1500, 4.0, 0.003, ev.START),
-    ("in_store", "out_of_home", 1200, 3.0, 0.001, ev.START),
+    ("online", "search_brand", 500, 6.0, 0.045, ev.START),
+    ("online", "search_generic", 800, 9.0, 0.022, ev.START),
+    ("online", "social_paid", 600, 7.0, 0.012, ev.START),
+    ("online", "email_crm", 150, 1.5, 0.030, ev.START),
+    ("marketplace", "marketplace_ads", 450, 5.0, 0.020, ev.MARKETPLACE_LAUNCH["APAC"]),
+    ("in_store", "local_print", 700, 4.0, 0.003, ev.START),
+    ("in_store", "out_of_home", 500, 3.0, 0.001, ev.START),
 ]
 
 
