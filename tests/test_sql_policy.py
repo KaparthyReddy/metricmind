@@ -141,11 +141,12 @@ def test_table_allowlist_per_role(engine):
 
 
 def test_row_cap_is_enforced(engine):
-    assert "LIMIT 1000" in engine.check("SELECT * FROM dim_store", "analyst").sql
-    assert "LIMIT 5" in engine.check("SELECT * FROM dim_store LIMIT 5", "analyst").sql
-    assert "LIMIT 1000" in engine.check("SELECT * FROM dim_store LIMIT 999999", "analyst").sql
-    assert "LIMIT 500" in engine.check("SELECT * FROM dim_store LIMIT 999999", "regional_manager_emea").sql
-    assert "LIMIT 5000" in engine.check("SELECT * FROM dim_store", "admin").sql
+    # the engine asks for one row more than the cap, so a cut-off result can be reported as truncated
+    assert engine.check("SELECT * FROM dim_store", "analyst").sql.endswith("LIMIT 1001")
+    assert engine.check("SELECT * FROM dim_store LIMIT 5", "analyst").sql.endswith("LIMIT 5")
+    assert engine.check("SELECT * FROM dim_store LIMIT 999999", "analyst").sql.endswith("LIMIT 1001")
+    assert engine.check("SELECT * FROM dim_store LIMIT 999999", "regional_manager_emea").sql.endswith("LIMIT 501")
+    assert engine.check("SELECT * FROM dim_store", "admin").sql.endswith("LIMIT 5001")
 
 
 # ------------------------------------------------------------------ row-level security
@@ -224,3 +225,30 @@ def test_trusted_does_not_mean_unchecked(engine):
     assert not engine.check("SELECT email FROM dim_customer", "analyst", trusted=True).allowed
     assert not engine.check("DROP TABLE fact_sales", "admin", trusted=True).allowed
     assert not engine.check("SELECT * FROM information_schema.tables", "admin", trusted=True).allowed
+
+def test_comments_are_stripped_everywhere(engine):
+    d = engine.check("/* lead */ SELECT /* a */ COUNT(*) -- trailing\nFROM fact_sales", "analyst")
+    assert d.allowed and "/*" not in d.sql and "--" not in d.sql and "lead" not in d.sql
+
+
+@pytest.mark.parametrize("cond", [
+    "TRUE", "1 = 1", "a.store_id = a.store_id", "a.net_amount > 0", "a.store_id > b.store_id",
+])
+def test_trivial_join_conditions_are_denied(engine, cond):
+    d = engine.check(f"SELECT COUNT(*) FROM fact_sales a JOIN fact_sales b ON {cond}", "analyst")
+    assert not d.allowed and "join_condition" in {v.code for v in d.violations}
+
+
+def test_join_count_limit(engine):
+    joins = " ".join(f"JOIN dim_store s{i} ON s{i}.store_id = s0.store_id" for i in range(1, 11))
+    d = engine.check(f"SELECT COUNT(*) FROM dim_store s0 {joins}", "analyst")      # 10 joins, the limit is 8
+    assert not d.allowed and "complexity" in {v.code for v in d.violations}
+    assert engine.check("SELECT COUNT(*) FROM dim_store s0 JOIN dim_store s1 ON s1.store_id = s0.store_id",
+                        "analyst").allowed
+
+
+def test_real_joins_are_fine(engine):
+    sql = ("SELECT s.region, SUM(f.net_amount) FROM fact_sales f JOIN dim_store s ON f.store_id = s.store_id "
+           "JOIN dim_product p ON f.product_id = p.product_id AND p.category = 'Outerwear' GROUP BY 1")
+    assert engine.check(sql, "analyst").allowed
+    assert engine.check("SELECT COUNT(*) FROM fact_sales JOIN dim_store USING (store_id)", "analyst").allowed
