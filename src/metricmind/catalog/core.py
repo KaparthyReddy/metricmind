@@ -47,6 +47,16 @@ def metric_refs(expression: str) -> list[str]:
             seen.append(col.name)
     return seen
 
+def _restore_yaml_keys(node: Any) -> Any:
+    """YAML 1.1 (PyYAML) reads an unquoted key such as `on` as the boolean True, which would silently
+    break the join definitions. Turn boolean keys back into the words they were written as."""
+    if isinstance(node, dict):
+        return {("on" if k is True else "off" if k is False else k): _restore_yaml_keys(v)
+                for k, v in node.items()}
+    if isinstance(node, list):
+        return [_restore_yaml_keys(x) for x in node]
+    return node
+
 
 class Catalog:
     def __init__(self, *, version: int, tables: dict[str, TableDef], dimensions: dict[str, DimensionDef],
@@ -66,6 +76,8 @@ class Catalog:
     def from_dict(cls, raw: Any) -> Catalog:
         if not isinstance(raw, dict):
             raise CatalogError("the catalog must be a YAML mapping")
+        raw = _restore_yaml_keys(raw)
+        singular = {"tables": "table", "dimensions": "dimension", "entities": "entity", "metrics": "metric"}
         dups: list[str] = []
 
         def build(key: str, model: Any) -> dict[str, Any]:
@@ -74,9 +86,9 @@ class Catalog:
                 try:
                     obj = model(**item)
                 except (ValidationError, TypeError) as e:
-                    raise CatalogError(f"invalid {key[:-1]} definition: {e}") from e
+                    raise CatalogError(f"invalid {singular[key]} definition: {e}") from e
                 if obj.name in out:
-                    dups.append(f"duplicate {key[:-1]} name '{obj.name}'")
+                    dups.append(f"duplicate {singular[key]} name '{obj.name}'")
                 out[obj.name] = obj
             return out
 
