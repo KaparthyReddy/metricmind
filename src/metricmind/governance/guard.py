@@ -103,7 +103,7 @@ class Guard:
 
             cap = self.policies.max_rows(principal.role)
             as_of = self.wh.as_of()
-            cq = compile_query(self.catalog, query, as_of=as_of, max_rows=cap)
+            cq = compile_query(self.catalog, query, as_of=as_of, max_rows=cap + 1)
             decision = self.engine.check(cq.sql, principal.role, trusted=True)
             if not decision.allowed:
                 raise self._violation(decision)
