@@ -69,6 +69,15 @@ def _select_depth(node: exp.Expression) -> int:
         parent = parent.parent
     return n
 
+def _links_two_sides(cond: exp.Expression) -> bool:
+    """True when an ON condition contains an equality between columns of two different tables
+    (t1.a = t2.b). Constant conditions (ON TRUE, ON 1 = 1) and one-sided conditions are cross joins in disguise."""
+    for eq in cond.find_all(exp.EQ):
+        left = {c.table.lower() for c in eq.this.find_all(exp.Column) if c.table}
+        right = {c.table.lower() for c in eq.expression.find_all(exp.Column) if c.table}
+        if left and right and left.isdisjoint(right):
+            return True
+    return False
 
 @dataclass
 class Violation:
@@ -128,6 +137,11 @@ class SqlPolicyEngine:
         tree = statements[0]
         if not _is_query(tree):
             return self._deny(Violation("not_select", f"only SELECT queries are allowed, got {type(tree).__name__}"))
+
+      
+        # comments are not part of the statement: drop them so they are never executed, logged or audited
+        for node in [tree, *tree.find_all(exp.Expression)]:
+            node.comments = None
 
         seen: set[tuple[str, str]] = set()
         violations: list[Violation] = []
@@ -205,10 +219,16 @@ class SqlPolicyEngine:
             if len(joins) > d.max_joins:
                 deny("complexity", f"more than {d.max_joins} joins")
             for j in joins:
+                on = j.args.get("on")
                 if j.args.get("method"):
                     deny("join_condition", "NATURAL joins are not allowed")
-                elif not (j.args.get("on") or j.args.get("using")):
+                elif j.args.get("using"):
+                    continue
+                elif on is None:
                     deny("join_condition", "every join needs an ON or USING condition (no cross or comma joins)")
+                elif not _links_two_sides(on):
+                    deny("join_condition", "a join condition must contain an equality between columns of the two "
+                                           "sides (a.x = b.y); constant or one-sided conditions are cross joins in disguise")
             depth = max((_select_depth(s) for s in tree.find_all(exp.Select)), default=0)
             if depth > d.max_subquery_depth:
                 deny("complexity", f"subqueries are nested more than {d.max_subquery_depth} levels deep")
@@ -241,9 +261,9 @@ class SqlPolicyEngine:
             ok = False
             if lim is not None:
                 val = lim.args.get("expression")
-                ok = isinstance(val, exp.Literal) and val.is_int and int(val.name) <= cap
+                ok = isinstance(val, exp.Literal) and val.is_int and int(val.name) <= cap + 1
             if not ok:
-                tree = tree.limit(cap)
+                tree = tree.limit(cap + 1)   # one row beyond the cap, so a cut-off result can be reported as truncated
 
         return PolicyDecision(allowed=True, sql=tree.sql(dialect="duckdb"), tables=tables,
                               rls_tables=rls_tables, row_limit=cap)
