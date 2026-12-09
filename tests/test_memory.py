@@ -19,7 +19,7 @@ def test_remember_and_recall(memory):
     assert memory.last_spec("ann", "s1") is None
     memory.remember("ann", "s1", "revenue by region", "metric", {"metrics": ["revenue"]})
     memory.remember("ann", "s1", "and orders", "metric", {"metrics": ["orders"]})
-    assert memory.last_spec("ann", "s1") == {"metrics": ["revenue"] and ["orders"]}
+    assert memory.last_spec("ann", "s1") == {"metrics": ["orders"]}
     assert [t["question"] for t in memory.history("ann", "s1")] == ["revenue by region", "and orders"]
 
 
