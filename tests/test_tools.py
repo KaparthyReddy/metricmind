@@ -126,7 +126,8 @@ def test_compare_ratio_metrics_and_missing_groups(make_ctx):
     obs = run_tool(make_ctx(), call("metric_compare", metrics=["orders"], dimensions=["channel"], time={"period": "2024-06"},
                                     baseline="previous_year", filters=[{"dimension": "region", "value": "APAC"}]))
     rows = {r[0]: r for r in obs.data["rows"]}
-    assert rows["marketplace"][1] == 0 and rows["marketplace"][2] == 0 and rows["marketplace"][4] is None   # launched in April 2024
+    cur, base, delta, pct = rows["marketplace"][1:5]
+    assert cur > 0 and base == 0 and delta == cur and pct is None      # absent a year earlier: no percentage
 
 
 def test_compare_respects_row_level_security(make_ctx, wh):
