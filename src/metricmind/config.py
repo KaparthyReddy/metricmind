@@ -58,6 +58,16 @@ class Settings(BaseSettings):
         "dev-admin-key": "admin",
     })
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
+    
+    # ---- agents ----
+    agent_max_steps: int = 8
+    agent_max_repairs: int = 2
+    agent_timeout_s: float = 90.0
+    llm_fallback: bool = True                  # if the model fails or is rejected, fall back to the heuristics
+    doc_min_dense: float = 0.30                # a passage counts as relevant above this cosine similarity ...
+    doc_min_bm25: float = 5.0                  # ... or above this BM25 score (use ~0.55 for the ollama embedder)
+    memory_backend: Literal["memory", "file", "dynamodb"] = "file"
+    memory_turns: int = 6
 
     @property
     def warehouse_path(self) -> Path:
