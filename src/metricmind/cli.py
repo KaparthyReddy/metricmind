@@ -23,6 +23,7 @@ from .errors import MetricMindError
 from .governance import (AuditLog, Principal, SqlPolicyEngine, build_guard, check_policies_against_warehouse,
                          load_policies)
 from .warehouse import QueryResult, Warehouse
+from .cli_agent import agent_app
 
 console = Console()
 app = typer.Typer(help="metricmind: governed analytics copilot.", no_args_is_help=True, add_completion=False)
@@ -37,6 +38,7 @@ app.add_typer(metrics_app, name="metrics")
 app.add_typer(policy_app, name="policy")
 app.add_typer(audit_app, name="audit")
 app.add_typer(docs_app, name="docs")
+app.add_typer(agent_app, name="agent")
 
 ROLE_OPT = typer.Option("analyst", "--role", "-r", help="role to act as (see: metricmind policy roles)")
 
