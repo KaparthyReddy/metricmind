@@ -75,7 +75,7 @@ def test_tag_and_trust_filters(doc_index):
 def test_rrf_fusion():
     s = rrf_fuse([["a", "b", "c"], ["b", "a", "d"]])
     assert s["a"] == pytest.approx(s["b"]) and s["a"] > s["c"] and s["a"] > s["d"]
-    assert s["c"] > s["d"]                                              # same single list, better rank
+    assert s["c"] == pytest.approx(s["d"])                              # each appears once, at rank 3                                             # same single list, better rank
     w = rrf_fuse([["a", "b"], ["b", "a"]], [2.0, 1.0])
     assert w["a"] > w["b"]
     assert rrf_fuse([]) == {}
