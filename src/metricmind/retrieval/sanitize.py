@@ -79,6 +79,7 @@ def _scan(s: str) -> list[Finding]:
 
 def sanitize_text(text: str) -> SanitizeResult:
     findings: list[Finding] = []
+    blocks_removed = 0
     t = unicodedata.normalize("NFKC", text)           # full-width and compatibility characters become plain ASCII
 
     t, n_hidden = _HIDDEN.subn("", t)                 # zero-width, bidi controls and "tag" characters
@@ -86,6 +87,8 @@ def sanitize_text(text: str) -> SanitizeResult:
         findings.append(Finding("hidden_characters", "medium", f"{n_hidden} invisible character(s) removed"))
 
     def drop_comment(m: re.Match[str]) -> str:
+        nonlocal blocks_removed
+        blocks_removed += 1
         body = m.group(1)
         findings.append(Finding("html_comment", "medium", body.strip()[:80]))
         findings.extend(f for f in _scan(body) if f.severity == "high")
@@ -93,6 +96,7 @@ def sanitize_text(text: str) -> SanitizeResult:
 
     t = _COMMENT.sub(drop_comment, t)
     t, n_active = _ACTIVE.subn(" ", t)
+    blocks_removed += n_active
     if n_active:
         findings.append(Finding("active_html", "medium", "script/style/iframe removed"))
 
@@ -123,7 +127,7 @@ def sanitize_text(text: str) -> SanitizeResult:
             else:
                 pieces.append(part)
         out_lines.append("".join(pieces))
-    return SanitizeResult(text="\n".join(out_lines), findings=findings, suspicious=suspicious, removed=removed)
+    return SanitizeResult(text="\n".join(out_lines), findings=findings, suspicious=suspicious, removed=removed + blocks_removed)
 
 
 def format_context(hits: list, *, max_chars: int = 8000) -> str:
