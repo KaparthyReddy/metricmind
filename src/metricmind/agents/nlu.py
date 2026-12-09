@@ -133,8 +133,26 @@ def _trigger_before(tokens: list[Tok], idx: int) -> bool:
     return any(tokens[k].raw.lower() in TRIGGERS for k in range(max(0, idx - 3), idx))
 
 
-def _negated_before(tokens: list[Tok], idx: int) -> bool:
-    return any(tokens[k].raw.lower() in NEGATIONS for k in range(max(0, idx - 2), idx))
+PREPS = frozenset({"in", "for", "from", "of", "on"})
+SKIP = frozenset({"and", "or", "nor", "the", "a", "an", "all", "any", "both", "our"})
+
+
+def _negated(tokens: list[Tok], idx: int, value_idx: set[int]) -> bool:
+    """A value is negated when a negation word ('excluding', 'except', 'not', ...) leads up to it with only
+    connectors, articles and other values in between: 'excluding online and marketplace' negates both,
+    'excluding online in EMEA' negates only online."""
+    i = idx - 1
+    if i >= 1 and tokens[i].raw.lower() in PREPS and tokens[i - 1].raw.lower() in NEGATIONS:
+        return True                                          # 'not in EMEA', 'except for online'
+    while i >= 0:
+        w = tokens[i].raw.lower()
+        if w in NEGATIONS:
+            return True
+        if w in SKIP or i in value_idx:
+            i -= 1
+            continue
+        return False
+    return False
 
 
 # ---------------------------------------------------------------------------------------------- time
@@ -358,6 +376,11 @@ _RX_FORECAST = re.compile(r"\b(?:forecast|predict|prediction|projection|projecte
 _RX_COMPARE = re.compile(r"\b(?:compare|compared|comparison|versus|vs|growth|grew|grow|change|changed|increase|increased|"
                          r"decrease|decreased|dropped|declined|fell|rose|delta|difference)\b")
 _RX_RANK = re.compile(r"\b(?:top|bottom|best|worst|highest|lowest|most|least|largest|smallest|rank|ranking|leading|fewest)\b")
+_RX_DOCS = re.compile(r"\b(?:policy|policies|procedure|handbook|playbook|guideline|guidelines|memo|postmortem|"
+                      r"document|documented|who can|who is|who owns|who may|who has access|allowed to|permitted|"
+                      r"permission|access to|how do i|how can i|where can i|escalat\w*|responsible for)\b")
+_RX_QUANT = re.compile(r"\b(?:how many|how much|total|sum|number of|count|average|per|by|top|bottom|best|worst|"
+                       r"highest|lowest|most|least)\b")
 
 
 @dataclass
@@ -385,7 +408,9 @@ def parse_question(question: str, catalog: Catalog, as_of: date, lexicon: Lexico
 
     # ---- vocabulary: metrics, grouping dimensions, filter values ----
     by_dim: dict[str, dict[str, list[str]]] = {}
-    for s in find_spans(tokens, lex):
+    spans = find_spans(tokens, lex)
+    value_idx = {k for sp in spans if sp.entry.kind == "value" for k in range(sp.start, sp.end)}
+    for s in spans:
         e = s.entry
         if e.kind == "metric":
             if e.target not in p.metrics:
@@ -396,7 +421,7 @@ def parse_question(question: str, catalog: Catalog, as_of: date, lexicon: Lexico
         else:
             dim, val = e.target.split("|", 1)
             slot = by_dim.setdefault(dim, {"pos": [], "neg": []})
-            bucket = slot["neg"] if _negated_before(tokens, s.start) else slot["pos"]
+            bucket = slot["neg"] if _negated(tokens, s.start, value_idx) else slot["pos"]
             if val not in bucket:
                 bucket.append(val)
     for dim, slot in by_dim.items():
@@ -454,6 +479,9 @@ def parse_question(question: str, catalog: Catalog, as_of: date, lexicon: Lexico
         p.intent = "compare"
     elif p.metrics and p.dimensions and _RX_RANK.search(low):
         p.intent = "rank"
+    elif (p.metrics and _RX_DOCS.search(low) and not _RX_QUANT.search(low)
+          and p.time is None and not p.filters and not p.dimensions):
+        p.intent = "docs"                                  # e.g. 'who can see customer data': policy, not a number
     elif p.metrics:
         p.intent = "metric"
     else:
