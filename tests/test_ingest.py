@@ -2,6 +2,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from docs_fixtures import doc_store, embedder  # noqa: F401
 
 from metricmind.errors import CatalogError
 from metricmind.retrieval import DocumentIndex, HashEmbedder, Ingestor, LocalStore
