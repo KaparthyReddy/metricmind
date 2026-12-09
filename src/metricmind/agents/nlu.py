@@ -471,6 +471,7 @@ def parse_question(question: str, catalog: Catalog, as_of: date, lexicon: Lexico
     elif _RX_EXPLAIN.search(low) and p.metrics:
         p.intent = "explain"
     elif (p.metrics and _RX_DESCRIBE.search(low) and p.time is None and not has_baseline
+          and not _RX_DOCS.search(low)
           and (_RX_DEFINITION_WORDS.search(low) or (not p.dimensions and not p.filters))):
         p.intent = "describe"
     elif p.metrics and _RX_FORECAST.search(low):
