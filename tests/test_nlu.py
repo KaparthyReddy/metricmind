@@ -47,7 +47,8 @@ def test_synonyms_and_plurals(P):
 
 def test_dimensions_need_a_grouping_word(P):
     assert P("revenue in the region EMEA").dimensions == []
-    assert P("revenue by category and brand").dimensions == ["category"]       # only 'by' triggers; 'and brand' does not
+    assert P("revenue by category and brand").dimensions == ["category", "brand"]    # a list after 'by' is a list
+    assert P("revenue by category, and then tell me about the brand").dimensions == ["category"]   # too far from 'by'
     assert P("revenue per store").dimensions == ["store"]
     assert P("revenue for each region").dimensions == ["region"]
 
@@ -61,6 +62,11 @@ def test_filters_from_governed_values(P):
     assert flt(P("monthly revenue trend for outerwear")) == [("category", "=", "Outerwear")]
     assert flt(P("sales in store")) == [("channel", "=", "in_store")]
     assert flt(P("revenue in north america")) == [("region", "=", "NA")]
+    assert flt(P("revenue excluding the online channel")) == [("channel", "!=", "online")]
+    assert flt(P("revenue not in EMEA")) == [("region", "!=", "EMEA")]
+    assert flt(P("revenue excluding online in EMEA")) == [("channel", "!=", "online"), ("region", "=", "EMEA")]
+    assert flt(P("revenue for online and not marketplace")) == [("channel", "in", ["online"])] or \
+        flt(P("revenue for online and not marketplace")) == [("channel", "=", "online"), ("channel", "!=", "marketplace")]
 
 
 def test_short_codes_are_case_sensitive_and_in_is_never_a_country(P):
@@ -190,6 +196,9 @@ def test_intent_sql_catalog_docs(P):
     assert P("what is the returns policy").intent == "docs"
     assert P("who can see personal customer data").intent == "docs"
     assert P("hello there").intent == "docs"
+    assert P("what is the discount policy for black friday").intent == "docs"
+    assert P("how many customers by region in 2025").intent == "metric"            # asks for a number
+    assert P("customer count").intent == "metric"
 
 
 def test_multiple_metrics(P):
