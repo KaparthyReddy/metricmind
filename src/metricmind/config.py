@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     doc_min_bm25: float = 5.0                  # ... or above this BM25 score (use ~0.55 for the ollama embedder)
     memory_backend: Literal["memory", "file", "dynamodb"] = "file"
     memory_turns: int = 6
+    agent_llm_mode: Literal["auto", "always", "never"] = "auto"   # auto: ask the model only when the rules find no metric
+    agent_llm_summary: bool = True
+    agent_max_question_chars: int = 2000
 
     @property
     def warehouse_path(self) -> Path:
