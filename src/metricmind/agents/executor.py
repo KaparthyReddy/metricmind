@@ -32,7 +32,7 @@ class Executor:
         self.tools = tools if tools is not None else TOOLS
         self.max_steps, self.max_repairs, self.max_seconds, self.clock = max_steps, max_repairs, max_seconds, clock
 
-    def run(self, ctx: ToolContext, plan: Plan, repairer: Repairer | None = None) -> ExecutionResult:
+    def run(self, ctx: ToolContext, plan: Plan, repairer: Repairer | None = None, on_step: Callable[[Observation], None] | None = None) -> ExecutionResult:
         t0 = self.clock()
         result = ExecutionResult(truncated=len(plan.steps) > self.max_steps)
         counters: dict[str, int] = {}
@@ -57,6 +57,8 @@ class Executor:
             obs.id = f"{prefix}{counters[prefix]}"
             obs.step = call.id
             result.observations.append(obs)
+            if on_step is not None:
+                on_step(obs)
 
         result.elapsed_ms = (self.clock() - t0) * 1000
         return result
