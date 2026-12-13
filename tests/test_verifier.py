@@ -56,7 +56,7 @@ def test_supported_numbers_pass_in_every_format():
     text = ("Revenue was **$1,780,567.92** [q1] with 10,444 orders, a rate of 12.34% (+12.32 pp), "
             "6.27x return, down 91 orders (-27.41%).")
     rep = verify(text, [o])
-    assert rep.ok and rep.checked == 6 and not rep.unsupported
+    assert rep.ok and rep.checked == 7 and not rep.unsupported
 
 
 def test_invented_numbers_are_caught():
