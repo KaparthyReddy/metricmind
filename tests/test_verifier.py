@@ -40,8 +40,8 @@ def test_things_that_are_not_claims_are_ignored(text):
 
 
 def test_years_are_marked_and_ordinary_numbers_are_not():
-    a, b = extract_numbers("in 2025 we sold 2,025 units and 1995.5 items and 15 stores")
-    assert a.year_like and not b.year_like
+    a, b, c, d = extract_numbers("in 2025 we sold 2,025 units and 1995.5 items and 15 stores")
+    assert a.year_like and not b.year_like and not c.year_like and not d.year_like
     assert [t.year_like for t in extract_numbers("1995.5 and 15")] == [False, False]
 
 
