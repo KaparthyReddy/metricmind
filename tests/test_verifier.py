@@ -114,3 +114,10 @@ def test_summary_checks_add_links_and_length():
     rep = verify_summary("Revenue was $2,000.00 [q1].", [o])
     assert not rep.ok and rep.unsupported
     assert rep.to_dict()["ok"] is False and rep.to_dict()["checked"] == 1
+
+def test_digits_in_data_labels_are_not_claims_but_cannot_launder_other_numbers():
+    table = obs("q1", numbers=[100.0], data={"rows": [["Chicago Central #26", 100.0], ["Aurora Tops 12", 90.0]]})
+    assert verify("**Chicago Central #26** and Aurora Tops 12 lead [q1].", [table]).ok
+    assert not verify("Chicago Central #26 sold $26.00 [q1].", [table]).ok          # a currency amount needs evidence
+    assert not verify("Chicago Central #26 grew 26% [q1].", [table]).ok             # so does a percentage
+    assert not verify("There were 27 stores [q1].", [table]).ok
