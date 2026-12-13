@@ -110,11 +110,26 @@ def _plain_tokens(observations: Iterable[Observation], trusted_text: Iterable[st
         add(str(s))
     return plain
 
+def _label_tokens(observations: Iterable[Observation]) -> set[str]:
+    """Digits inside the TEXT cells of result tables: 'Chicago Central #26', 'Aurora Tops 12'. They are labels
+    from the data, not statistics, so a plain number matching one of them is not a claim to verify."""
+    out: set[str] = set()
+    for o in observations:
+        if not o.ok:
+            continue
+        for row in o.data.get("rows") or []:
+            if isinstance(row, (list, tuple)):
+                for v in row:
+                    if isinstance(v, str):
+                        out.update(t.plain for t in extract_numbers(v))
+    return out
+
 
 def verify(text: str, observations: list[Observation], *, derived: Iterable[float] = (), question: str = "",
            trusted_text: Iterable[str] = ()) -> VerificationReport:
     values = _evidence_values(observations, derived, question)
     plain = _plain_tokens(observations, trusted_text)
+    labels = _label_tokens(observations)
     ids = {o.id for o in observations if o.id}
 
     rep = VerificationReport()
