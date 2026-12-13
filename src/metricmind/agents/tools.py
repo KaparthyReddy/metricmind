@@ -51,6 +51,7 @@ class MetricCompareArgs(BaseModel):
 class DocSearchArgs(BaseModel):
     query: str = Field(min_length=2, max_length=500)
     k: int = Field(default=4, ge=1, le=8)
+    max_per_doc: int = Field(default=2, ge=1, le=4)
     tags: list[str] = Field(default_factory=list)
     trusted_only: bool = False
 
@@ -259,8 +260,8 @@ def run_doc_search(ctx: ToolContext, a: DocSearchArgs) -> Observation:
     if ctx.docs is None:
         raise ToolError("document search is not available: there is no document index",
                         suggestions=["metricmind docs ingest"])
-    hits = ctx.docs.search(ctx.principal, a.query, k=a.k, tags=a.tags or None, trusted_only=a.trusted_only,
-                           request_id=ctx.request_id or None, question=ctx.question)
+    hits = ctx.docs.search(ctx.principal, a.query, k=a.k, max_per_doc=a.max_per_doc, tags=a.tags or None,
+                           trusted_only=a.trusted_only, request_id=ctx.request_id or None, question=ctx.question)
     rows: list[dict[str, Any]] = []
     for h in hits:
         relevant = (h.bm25_score or 0.0) >= ctx.doc_min_bm25 or (h.dense_score or 0.0) >= ctx.doc_min_dense
