@@ -135,7 +135,8 @@ def verify(text: str, observations: list[Observation], *, derived: Iterable[floa
     rep = VerificationReport()
     for tok in extract_numbers(text):
         rep.checked += 1
-        if tok.year_like or any(abs(v - tok.value) <= tok.tol for v in values) or tok.plain in plain:
+        if (tok.year_like or any(abs(v - tok.value) <= tok.tol for v in values) or tok.plain in plain
+                or (tok.kind == "plain" and tok.plain in labels)):
             continue
         rep.unsupported.append({"text": tok.text, "value": tok.value})
     rep.bad_citations = sorted({c for c in _CITE.findall(text) if c not in ids})
