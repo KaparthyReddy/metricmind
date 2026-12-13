@@ -344,12 +344,40 @@ class Composer:
                 out.append((h, oid))
         return out
 
+    def _register_source(self, st: _State, h: dict[str, Any], oid: str) -> None:
+        st.sources.append({"doc_id": h["doc_id"], "title": h["title"], "classification": h["classification"],
+                           "trust": h["trust"], "date": h.get("date"), "chunk_id": h["chunk_id"], "evidence": oid})
+
     def _source_line(self, st: _State, h: dict[str, Any], oid: str) -> str:
         meta = [h["classification"]] + (["external source"] if h["trust"] == "external" else []) + \
                ([h["date"]] if h.get("date") else [])
-        st.sources.append({"doc_id": h["doc_id"], "title": h["title"], "classification": h["classification"],
-                           "trust": h["trust"], "date": h.get("date"), "chunk_id": h["chunk_id"], "evidence": oid})
+        self._register_source(st, h, oid)
         return f"> — *{_esc(h['title'])}* ({', '.join(meta)}) [{oid}]"
+
+    @staticmethod
+    def _chunk_index(h: dict[str, Any]) -> int:
+        try:
+            return int(str(h["chunk_id"]).rsplit("#", 1)[1])
+        except (IndexError, ValueError):
+            return 0
+
+    def _doc_passages(self, obs: Observation, *, per_top: int = 4, total: int = 5) -> list[tuple[dict[str, Any], str]]:
+        """Passages for a documents answer: the best document's relevant passages in reading order, then the
+        best passage of each other relevant document."""
+        rel = [h for h in obs.data["hits"] if h["relevant"]]
+        if not rel:
+            return []
+        top_doc = max(rel, key=lambda h: h["score"])["doc_id"]
+        mine = sorted((h for h in rel if h["doc_id"] == top_doc), key=lambda h: -h["score"])[:per_top]
+        out = [(h, obs.id) for h in sorted(mine, key=self._chunk_index)]
+        seen = {top_doc}
+        for h in sorted(rel, key=lambda h: -h["score"]):
+            if len(out) >= total:
+                break
+            if h["doc_id"] not in seen:
+                seen.add(h["doc_id"])
+                out.append((h, obs.id))
+        return out
 
     def _explain_docs(self, st: _State, docs: list[Observation]) -> list[str]:
         pairs = self._relevant_hits(docs)[:2]
@@ -388,15 +416,25 @@ class Composer:
         return lines
 
     def _docs_lines(self, st: _State, obs: Observation) -> list[str]:
-        pairs = self._relevant_hits([obs])[:3]
+        pairs = self._doc_passages(obs)
         if any(h["suspicious"] for h in obs.data["hits"]):
             st.caveats.append("Some retrieved passages contained instruction-like text, which was removed.")
         if not pairs:
             st.no_data = True
             return ["I couldn't find anything about that in the documents you can access."]
-        lines = ["From the company documents:", ""]
+        groups: dict[str, list[tuple[dict[str, Any], str]]] = {}
         for h, oid in pairs:
-            lines += [f"> {_quote(h['text'])}", self._source_line(st, h, oid), ""]
+            groups.setdefault(h["doc_id"], []).append((h, oid))
+        lines = ["From the company documents:", ""]
+        for items in groups.values():
+            for i, (h, _) in enumerate(items):
+                if i:
+                    lines.append(">")
+                lines.append(f"> {_quote(h['text'])}")
+            lines.append(self._source_line(st, items[0][0], items[0][1]))        # one attribution per document
+            for h, oid in items[1:]:
+                self._register_source(st, h, oid)
+            lines.append("")
         return lines[:-1]
 
     # ------------------------------------------------------------------ forecast
