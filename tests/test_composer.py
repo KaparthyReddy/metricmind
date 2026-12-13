@@ -158,7 +158,8 @@ def test_forecast(guard, doc_index, policies, catalog, wh):
     t = out.composed.text
     assert out.report.ok and out.composed.status == "ok"
     assert "the 14 days after 2025-12-31" in t and "Expected total over the period: **$1,491.00**" in t
-    assert "**5.00%**" in t and "**9.00%**" in t and "a forecast note" not in t
+    assert "**5.00%**" in t and "**9.00%**" in t
+    assert "**Notes**" in t and "- a forecast note" in t                       # tool notes are shown to the reader
     assert "Showing the first 12 of 14 rows" in t
 
 
