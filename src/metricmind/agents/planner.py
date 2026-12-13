@@ -67,7 +67,7 @@ def build_plan(p: Parsed, catalog: Catalog, ctx: PlanContext) -> Plan:
         step("describe_metric", {"metric": metrics[0]}, f"look up the definition of {metrics[0]}")
 
     elif intent == "docs":
-        step("doc_search", {"query": p.question[:500], "k": 4}, "search the company documents")
+        step("doc_search", {"query": p.question[:500], "k": 6, "max_per_doc": 4}, "search the company documents")
 
     elif intent == "forecast":
         horizon = p.horizon_days or DEFAULT_HORIZON
