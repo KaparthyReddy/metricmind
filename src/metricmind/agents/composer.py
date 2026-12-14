@@ -5,18 +5,22 @@ from the evidence by code, and numbers the composer derives itself (shares, tota
 returned in `Composed.derived` so the verifier knows where they came from."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
 from ..catalog import Catalog
-from .formatting import fmt, fmt_pct_change, fmt_signed
+from .formatting import fmt, fmt_change_abs, fmt_pct_change, fmt_signed
 from .models import Observation, Plan
 from .nlu import Parsed
 
 MAX_ROWS = 12
 REFUSAL_CODES = frozenset({"access_denied", "policy_violation"})
-EXPLAIN_SHARE = 0.5
+CONCENTRATED_SHARE = 0.5          # the top group carries at least this share of the movement ...
+CONCENTRATED_SPREAD = 0.25        # ... and its relative change differs from the other groups by this much
+_BULLET = re.compile(r"(?m)^\s*[-*]\s+")
+_HEADING_ONLY = re.compile(r"^\*\*[^*]+\*\*$")
 
 
 def label(name: str) -> str:
@@ -35,7 +39,7 @@ def _range(rng: Any) -> str:
 
 
 def _quote(text: str, limit: int = 320) -> str:
-    t = " ".join(text.split())
+    t = " ".join(_BULLET.sub("", text).split())
     if len(t) <= limit:
         return t
     cut = t[:limit]
@@ -102,18 +106,19 @@ class Composer:
                 status = "no_data"
             if bad:
                 status = "partial"
-                body += ["", "**Part of the analysis could not be completed:**", *self._errors(st, bad, role)]
+                body += ["", "**Part of the analysis could not be completed:**", "", *self._errors(st, bad, role)]
 
         notes = self._notes(st, ok, role)
         lines = [*body]
         if assumptions:
-            lines += ["", "**Assumptions**", *[f"- {a}" for a in assumptions]]
+            lines += ["", "**Assumptions**", "", *[f"- {a}" for a in assumptions]]
         if notes:
-            lines += ["", "**Notes**", *[f"- {n}" for n in notes]]
+            lines += ["", "**Notes**", "", *[f"- {n}" for n in notes]]
         ids = " ".join(f"[{o.id}]" for o in observations if o.id)
         lines += ["", f"_Data as of {as_of.isoformat()}" + (f" · evidence: {ids}" if ids else "") + "_"]
 
-        first = next((ln for ln in body if ln.strip() and not ln.startswith(("|", "-", "#"))), "")
+        first = next((ln for ln in body if ln.strip() and not ln.startswith(("|", "-", "#", ">"))
+                      and not _HEADING_ONLY.match(ln.strip())), "")
         return Composed(text="\n".join(lines), summary=first.replace("**", ""), status=status, derived=st.derived,
                         trusted_text=st.trusted, assumptions=assumptions, caveats=[*st.caveats, *notes],
                         sources=st.sources, follow_ups=self._follow_ups(parsed))
@@ -179,7 +184,7 @@ class Composer:
             return [f"Your query returned {len(rows)} row(s). [{obs.id}]", "", *self._table(st, obs)]
 
         if not dims and not grain:
-            lines = [f"For {when}:"]
+            lines = [f"For {when}:", ""]
             lines += [f"- **{label(m)}**: **{fmt(rows[0][cols.index(m)], units[m])}** [{obs.id}]" for m in metrics]
             return lines
 
@@ -222,7 +227,7 @@ class Composer:
             rel = " (no percentage: the baseline was zero)"
         else:
             rel = f" ({fmt_pct_change(pct)}{' relative' if u == 'ratio' else ''})"
-        return head + f": {verb} **{fmt_signed(delta, u)}**{rel}. [{eid}]"
+        return head + f": {verb} **{fmt_change_abs(delta, u)}**{rel}. [{eid}]"
 
     def _compare_table(self, obs: Observation, max_rows: int = MAX_ROWS) -> list[str]:
         d = obs.data
@@ -268,7 +273,7 @@ class Composer:
         top = rows[0]
         who = " / ".join(str(x) for x in top[: len(dims)])
         lines = [f"Comparing {cur_r} with {base_r} ({d['baseline_label']}), the biggest change in "
-                 f"**{label(m)}** is in **{who}**:",
+                 f"**{label(m)}** is in **{who}**:", "",
                  self._compare_sentence(m, pick(top, m, "current"), pick(top, m, "baseline"), pick(top, m, "delta"),
                                         pick(top, m, "pct"), cur_r, base_r, d["baseline_label"], obs.id), ""]
         lines += self._compare_table(obs)
@@ -285,54 +290,98 @@ class Composer:
         by_dim = [o for o in comps if o.data["dimensions"]]
         lines: list[str] = []
         if overall:
-            lines += ["**What changed**", *self._compare_lines(st, overall)]
-        metric = (overall or (by_dim[0] if by_dim else None))
-        if by_dim and metric is not None:
-            lines += ["", *self._driver_lines(st, by_dim, metric.data["metrics"][0])]
+            lines += ["**What changed**", "", *self._compare_lines(st, overall)]
+        ref = overall or (by_dim[0] if by_dim else None)
+        if by_dim and ref is not None:
+            lines += ["", *self._driver_lines(st, by_dim, overall, ref.data["metrics"][0])]
         lines += ["", *self._explain_docs(st, docs)]
         lines += ["", "_A change in the data shows where something happened; documents are the only evidence "
                       "of why._"]
         return lines
 
-    def _driver_lines(self, st: _State, by_dim: list[Observation], metric: str) -> list[str]:
+    def _driver_lines(self, st: _State, by_dim: list[Observation], overall: Observation | None,
+                      metric: str) -> list[str]:
+        """Where did the movement come from? For additive metrics a driver is a group that (1) carries at least
+        half of the total movement, (2) accounts for at least half of the overall change and (3) moved clearly
+        differently, in relative terms, from the other groups. If every group moved the same way by a similar
+        amount, the change is broad-based, which points at something that hit the whole slice."""
         unit = self.catalog.metrics[metric].unit
         additive = unit in ("currency", "count", "units")
-        found: list[tuple[float, float, str, list[Any], Observation]] = []
+        head = ["**Where it came from**", ""]
+
+        ov_delta = ov_pct = None
+        if overall is not None and overall.data["rows"]:
+            cols, row = overall.data["columns"], overall.data["rows"][0]
+            ov_delta, ov_pct = row[cols.index(f"{metric}__delta")], row[cols.index(f"{metric}__pct")]
+
+        stats: list[dict[str, Any]] = []
         for o in by_dim:
             d = o.data
-            rows, dim = d["rows"], d["dimensions"][0]
+            rows = d["rows"]
             if not rows:
                 continue
-            di = d["columns"].index(f"{metric}__delta")
-            total = sum(abs(r[di] or 0.0) for r in rows)
+            di, pi = d["columns"].index(f"{metric}__delta"), d["columns"].index(f"{metric}__pct")
+            deltas = [r[di] or 0.0 for r in rows]
+            total = sum(abs(x) for x in deltas)
             if total == 0:
                 continue
-            top = rows[0]
-            share = abs(top[di] or 0.0) / total
-            found.append((share if additive else abs(top[di] or 0.0), share, dim, top, o))
-        if not found:
-            return ["**Where it came from**", "The breakdowns show no movement in any group."]
-        found.sort(key=lambda f: -f[0])
-        _, share, dim, top, obs = found[0]
-        d = obs.data
-        di, pi = d["columns"].index(f"{metric}__delta"), d["columns"].index(f"{metric}__pct")
-        who = str(top[0])
-        lines = ["**Where it came from**"]
-        if additive and share >= EXPLAIN_SHARE:
-            st.derived.append(share)
-            lines.append(f"The change is concentrated in **{label(dim)}**: **{who}** moved by "
-                         f"**{fmt_signed(top[di], unit)}**, {fmt(share, 'ratio')} of the total movement across "
-                         f"{label(dim)} groups. [{obs.id}]")
-        elif additive:
-            st.derived.append(share)
-            lines.append(f"No single group explains most of the change. The largest mover by **{label(dim)}** is "
-                         f"**{who}** ({fmt_signed(top[di], unit)}, {fmt(share, 'ratio')} of the total movement). "
-                         f"[{obs.id}]")
-        else:
-            rel = f", {fmt_pct_change(top[pi])} relative" if top[pi] is not None else ""
-            lines.append(f"The biggest mover is **{label(dim)} = {who}**: **{fmt_signed(top[di], unit)}**{rel}. "
-                         f"[{obs.id}]")
-        return lines + ["", *self._compare_table(obs, max_rows=6)]
+            pcts = [r[pi] for r in rows if r[pi] is not None]
+            moving = [x for x in deltas if x != 0]
+            up, down = all(x > 0 for x in moving), all(x < 0 for x in moving)
+            agrees = ov_delta in (None, 0) or (ov_delta > 0) == up
+            stats.append({"obs": o, "dim": d["dimensions"][0], "rows": rows, "di": di, "pi": pi, "n": len(rows),
+                          "share": abs(deltas[0]) / total, "pcts": pcts,
+                          "spread": (max(pcts) - min(pcts)) if len(pcts) >= 2 else 0.0,
+                          "uniform": (up or down) and agrees})
+        if not stats:
+            return [*head, "The breakdowns show no movement in any group."]
+
+        def top_move(s: dict[str, Any]) -> float:
+            return abs(s["rows"][0][s["di"]] or 0.0)
+
+        if not additive:                                   # ratios do not add up: report the biggest mover
+            s = max(stats, key=top_move)
+            top = s["rows"][0]
+            rel = f", {fmt_pct_change(top[s['pi']])} relative" if top[s["pi"]] is not None else ""
+            lines = [*head, f"The biggest mover is **{label(s['dim'])} = {top[0]}**: "
+                            f"**{fmt_signed(top[s['di']], unit)}**{rel}. [{s['obs'].id}]"]
+            return lines + ["", *self._compare_table(s["obs"], max_rows=6)]
+
+        concentrated = [s for s in stats if s["n"] >= 2 and s["share"] >= CONCENTRATED_SHARE
+                        and s["spread"] >= CONCENTRATED_SPREAD
+                        and (ov_delta in (None, 0) or top_move(s) >= 0.5 * abs(ov_delta))]
+        if concentrated:
+            s = max(concentrated, key=lambda x: x["spread"])
+            top = s["rows"][0]
+            st.derived.append(s["share"])
+            pct = top[s["pi"]]
+            against = f", against {fmt_pct_change(ov_pct)} overall" if ov_pct is not None else ""
+            pct_txt = f" ({fmt_pct_change(pct)}{against})" if pct is not None else ""
+            lines = [*head, f"The change is concentrated in **{label(s['dim'])}**: **{top[0]}** moved by "
+                            f"**{fmt_signed(top[s['di']], unit)}**{pct_txt}, {fmt(s['share'], 'ratio')} of the total "
+                            f"movement across {label(s['dim'])} groups. [{s['obs'].id}]"]
+            return lines + ["", *self._compare_table(s["obs"], max_rows=6)]
+
+        uniform = [s for s in stats if s["n"] >= 2 and len(s["pcts"]) >= 2 and s["uniform"]]
+        if uniform:
+            s = max(uniform, key=lambda x: x["n"])
+            lo, hi = min(s["pcts"]), max(s["pcts"])
+            overall_txt = f" ({fmt_pct_change(ov_pct)} overall)" if ov_pct is not None else ""
+            lines = [*head,
+                     f"No single segment explains the change. It is **broad-based across {label(s['dim'])}**: every "
+                     f"group moved the same way, between {fmt_pct_change(lo)} and {fmt_pct_change(hi)}{overall_txt}. "
+                     f"[{s['obs'].id}]", "",
+                     "That pattern points to something that affected the whole slice (an incident, a price or "
+                     "policy change) rather than one segment."]
+            return lines + ["", *self._compare_table(s["obs"], max_rows=6)]
+
+        s = max(stats, key=top_move)
+        top = s["rows"][0]
+        rel = f", {fmt_pct_change(top[s['pi']])}" if top[s["pi"]] is not None else ""
+        lines = [*head, f"No single segment explains the change: the groups moved in different directions. The "
+                        f"largest mover by **{label(s['dim'])}** is **{top[0]}** "
+                        f"({fmt_signed(top[s['di']], unit)}{rel}). [{s['obs'].id}]"]
+        return lines + ["", *self._compare_table(s["obs"], max_rows=6)]
 
     def _relevant_hits(self, docs: list[Observation]) -> list[tuple[dict[str, Any], str]]:
         pairs = [(h, o.id) for o in docs for h in o.data["hits"] if h["relevant"]]
@@ -384,9 +433,9 @@ class Composer:
         if any(h["suspicious"] for o in docs for h in o.data["hits"]):
             st.caveats.append("Some retrieved passages contained instruction-like text, which was removed.")
         if not pairs:
-            return ["**What the documents say**",
+            return ["**What the documents say**", "",
                     "No document I can access explains this change; the data shows where it happened, not why."]
-        lines = ["**What the documents say**"]
+        lines = ["**What the documents say**", ""]
         for h, oid in pairs:
             lines += [f"> {_quote(h['text'])}", self._source_line(st, h, oid), ""]
         return lines[:-1]
@@ -442,7 +491,7 @@ class Composer:
         d = obs.data
         rows, units, metric = d["rows"], d["units"], d["metric"]
         u = units["forecast"]
-        lines = [f"Forecast of **{label(metric)}** for the {len(rows)} days after {d['history_end']}: [{obs.id}]"]
+        lines = [f"Forecast of **{label(metric)}** for the {len(rows)} days after {d['history_end']}: [{obs.id}]", ""]
         if u in ("currency", "count", "units") and rows:
             total = float(sum(r[1] for r in rows))
             st.derived.append(total)
