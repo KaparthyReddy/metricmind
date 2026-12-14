@@ -101,6 +101,18 @@ def _uniq(*lists: list[str]) -> list[str]:
                 out.append(x)
     return out
 
+def _filter_texts(catalog: Catalog, filters: list[Filter]) -> list[str]:
+    """Human-readable filters, shown in every answer so a reader can see which slice a number covers."""
+    ops = {"not_in": "not in"}
+    out: list[str] = []
+    for f in filters:
+        try:
+            dim = catalog.dimension(f.dimension).name
+        except MetricMindError:
+            dim = f.dimension
+        val = ", ".join(str(x) for x in f.value) if isinstance(f.value, list) else str(f.value)
+        out.append(f"{dim} {ops.get(f.op, f.op)} {val}")
+    return out
 
 def previous_calendar(period: str) -> str | None:
     """'2025-08' -> '2025-07', '2025-Q1' -> '2024-Q4', '2025' -> '2024'; None for anything else."""
