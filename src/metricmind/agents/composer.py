@@ -130,9 +130,12 @@ class Composer:
 
         if intent in ("metric", "rank", "sql"):
             o = first("table")
-            return self._metric_lines(st, o, parsed) if o else ["There is no table to show."]
+            return (self._with_filters(st, self._metric_lines(st, o, parsed), o) if o
+                    else ["There is no table to show."])
         if intent == "compare":
             o = first("compare")
+            return (self._with_filters(st, self._compare_lines(st, o), o) if o
+                    else ["There is no comparison to show."])
             return self._compare_lines(st, o) if o else ["There is no comparison to show."]
         if intent == "explain":
             return self._explain_lines(st, ok)
