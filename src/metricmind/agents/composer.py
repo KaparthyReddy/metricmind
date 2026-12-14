@@ -152,6 +152,15 @@ class Composer:
             return self._forecast_lines(st, o) if o else ["There is no forecast to show."]
         return [o.summary for o in ok]
 
+    @staticmethod
+    def _with_filters(st: _State, lines: list[str], obs: Observation) -> list[str]:
+        """State which slice of the data the numbers cover, right under the headline sentence."""
+        fs = obs.data.get("filters") or []
+        if not fs or not lines:
+            return lines
+        st.trusted.extend(fs)
+        return [lines[0], "", f"_Filters applied: {'; '.join(fs)}_", "", *lines[1:]]
+
     # ------------------------------------------------------------------ tables
     @staticmethod
     def _cell(unit: str, v: Any) -> str:
@@ -293,7 +302,7 @@ class Composer:
         by_dim = [o for o in comps if o.data["dimensions"]]
         lines: list[str] = []
         if overall:
-            lines += ["**What changed**", "", *self._compare_lines(st, overall)]
+            lines += ["**What changed**", "", *self._with_filters(st, self._compare_lines(st, overall), overall)]
         ref = overall or (by_dim[0] if by_dim else None)
         if by_dim and ref is not None:
             lines += ["", *self._driver_lines(st, by_dim, overall, ref.data["metrics"][0])]
