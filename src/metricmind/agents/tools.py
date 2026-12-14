@@ -193,7 +193,9 @@ def _table_obs(tool: str, gr: GovernedResult, cat: Catalog) -> Observation:
 # ---------------------------------------------------------------------------------------------- tool implementations
 def run_metric_query(ctx: ToolContext, a: MetricQuery) -> Observation:
     gr = ctx.guard.metric_query(ctx.principal, a, request_id=ctx.request_id or None, question=ctx.question)
-    return _table_obs("metric_query", gr, ctx.catalog)
+    obs = _table_obs("metric_query", gr, ctx.catalog)
+    obs.data["filters"] = _filter_texts(ctx.catalog, a.filters)
+    return obs
 
 
 def run_sql(ctx: ToolContext, a: SqlArgs) -> Observation:
@@ -253,6 +255,7 @@ def run_metric_compare(ctx: ToolContext, a: MetricCompareArgs) -> Observation:
 
     data = {"columns": columns, "units": units, "roles": roles, "rows": rows, "row_count": len(rows),
             "metrics": metrics, "dimensions": dims,
+            "filters": _filter_texts(cat, a.filters),
             "current_range": [d.isoformat() for d in cur_rng], "baseline_range": [d.isoformat() for d in base_rng],
             "baseline_label": base_label, "as_of": cur.as_of,
             "truncated": cur.result.truncated or base.result.truncated}
