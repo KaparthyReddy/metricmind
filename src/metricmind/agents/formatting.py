@@ -31,3 +31,18 @@ def fmt_signed(value: Any, unit: str) -> str:
 def fmt_pct_change(value: Any) -> str:
     """A relative change (0.125 -> +12.50%)."""
     return "n/a" if value is None else f"{float(value) * 100:+.2f}%"
+
+def fmt_change_abs(value: Any, unit: str) -> str:
+    """The size of a change without its sign (the sentence already says 'up' or 'down')."""
+    if value is None:
+        return "n/a"
+    v = abs(float(value))
+    if unit == "currency":
+        return f"${v:,.2f}"
+    if unit == "ratio":
+        return f"{v * 100:.2f} pp"
+    if unit == "multiple":
+        return f"{v:.2f}x"
+    if unit in ("count", "units"):
+        return f"{v:,.0f}" if v == int(v) else f"{v:,.2f}"
+    return f"{v:,.2f}"
