@@ -46,7 +46,8 @@ def test_rank_names_the_winner(pipeline):
 def test_compare_sentences_and_tables(pipeline):
     out = run(pipeline, "compare revenue 2025 vs 2024")
     t = out.composed.text
-    assert "against" in t and ("up **+$" in t or "down **-$" in t) and "2024-01-01 to 2024-12-31" in t
+    assert "against" in t and ("up **$" in t or "down **$" in t) and "2024-01-01 to 2024-12-31" in t
+    assert "down **-" not in t and "up **+" not in t                           # no double negatives
     by = run(pipeline, "compare return rate in Q1 2025 by category")
     assert "biggest change" in by.composed.text and "| category | current | baseline | change | % change |" in by.composed.text
     assert "pp" in by.composed.text and "relative" in by.composed.text
@@ -194,3 +195,69 @@ def test_every_composed_answer_passes_its_own_verification(pipeline, question, r
     assert out.report.ok, (question, role, out.report.unsupported, out.report.bad_citations, out.composed.text)
     assert out.composed.status in {"ok", "partial", "no_data", "clarify", "refused", "error"}
     assert out.composed.text.strip()
+
+from metricmind.agents import Observation  # noqa: E402
+from metricmind.agents.composer import Composer, _State, _quote  # noqa: E402
+
+
+def _cmp(id_, groups, dim=None, metric="orders"):
+    cols = ([dim] if dim else []) + [f"{metric}__{s}" for s in ("current", "baseline", "delta", "pct")]
+    units = {c: "count" for c in cols}
+    units[f"{metric}__pct"] = "ratio"
+    roles = {f"{metric}__current": "current", f"{metric}__baseline": "baseline",
+             f"{metric}__delta": "delta", f"{metric}__pct": "pct"}
+    if dim:
+        units[dim], roles[dim] = "text", "dim"
+    rows = []
+    for g, c, b in groups:
+        d = c - b
+        rows.append(([g] if dim else []) + [c, b, d, None if b == 0 else d / b])
+    rows.sort(key=lambda r: -abs(r[-2]))
+    nums = [float(v) for r in rows for v in r if isinstance(v, (int, float))]
+    return Observation(id=id_, step="s", tool="metric_compare", kind="compare", ok=True, summary="s", numbers=nums,
+                       data={"columns": cols, "units": units, "roles": roles, "rows": rows, "row_count": len(rows),
+                             "metrics": [metric], "dimensions": [dim] if dim else [],
+                             "current_range": ["2025-08-01", "2025-08-31"], "baseline_range": ["2025-07-01", "2025-07-31"],
+                             "baseline_label": "the previous calendar period", "as_of": "2025-12-31", "truncated": False})
+
+
+def _explain(catalog, overall, *by):
+    return "\n".join(Composer(catalog)._explain_lines(_State(), [overall, *by]))
+
+
+def test_a_decline_that_hits_every_group_is_broad_based_not_concentrated(catalog):
+    overall = _cmp("c1", [(None, 1000, 1500)])
+    by_format = _cmp("c2", [("flagship", 400, 600), ("standard", 400, 600), ("outlet", 200, 300)], dim="store_format")
+    t = _explain(catalog, overall, by_format)
+    assert "No single segment explains the change" in t and "broad-based across store format" in t
+    assert "concentrated" not in t and "whole slice" in t and "-33.33%" in t
+
+
+def test_a_change_carried_by_one_group_is_concentrated(catalog):
+    overall = _cmp("c1", [(None, 1000, 1500)])
+    by_region = _cmp("c2", [("A", 100, 600), ("B", 450, 450), ("C", 450, 450)], dim="region")
+    t = _explain(catalog, overall, by_region)
+    assert "concentrated in **region**: **A**" in t and "100.00%" in t and "-83.33%" in t and "-33.33% overall" in t
+    assert "broad-based" not in t
+
+
+def test_groups_moving_in_opposite_directions_are_called_mixed(catalog):
+    overall = _cmp("c1", [(None, 400, 400)])
+    by_region = _cmp("c2", [("A", 120, 100), ("B", 80, 100), ("C", 105, 100), ("D", 95, 100)], dim="region")
+    t = _explain(catalog, overall, by_region)
+    assert "different directions" in t and "largest mover by **region** is **A**" in t and "concentrated" not in t
+
+
+def test_a_group_that_explains_less_than_half_of_the_change_is_not_a_driver(catalog):
+    overall = _cmp("c1", [(None, 700, 1000)])                                # -300 overall
+    by_region = _cmp("c2", [("A", 80, 140), ("B", 300, 330), ("C", 320, 530)], dim="region")   # -60, -30, -210
+    t = _explain(catalog, overall, by_region)
+    assert "concentrated in **region**: **C**" in t                          # -210 is 70% of the movement and of the total
+    overall2 = _cmp("c1", [(None, 1000, 1500)])                              # -500 overall
+    by_region2 = _cmp("c2", [("A", 90, 190), ("B", 90, 190), ("C", 90, 190), ("D", 90, 190), ("E", 90, 190)], dim="region")
+    assert "concentrated" not in _explain(catalog, overall2, by_region2)
+
+
+def test_quotes_drop_bullet_markers():
+    assert _quote("- First point.\n- Second point.") == "First point. Second point."
+    assert _quote("plain text") == "plain text"
