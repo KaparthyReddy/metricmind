@@ -99,7 +99,8 @@ def agent_plan(question: str = typer.Argument(...)) -> None:
 
 @agent_app.command("run")
 def agent_run(question: str = typer.Argument(...), role: str = typer.Option("analyst", "--role", "-r"),
-              show_plan: bool = typer.Option(False, "--plan", help="print the plan first")) -> None:
+              show_plan: bool = typer.Option(False, "--plan", help="print the plan first"),
+              show_sql: bool = typer.Option(False, "--sql", help="print every query that ran, with its parameters")) -> None:
     """Plan, execute, compose and verify one question (no memory, no model)."""
     try:
         s, guard, docs, as_of, ctx = _context(role, question)
@@ -121,6 +122,12 @@ def agent_run(question: str = typer.Argument(...), role: str = typer.Option("ana
     style = "green" if report.ok else "red"
     console.print(Text(f"\nstatus: {composed.status}   verification: {'passed' if report.ok else 'FAILED'} "
                        f"({report.checked} numbers checked)", style=style))
+    if show_sql:
+        for o in result.observations:
+            for q in o.queries:
+                console.print(Text(f"[{o.id}] {q.get('period', '')}", style="bold"))
+                console.print(Text(q["sql"]))
+                console.print(Text(f"params: {q.get('params')}", style="cyan"))
     for u in report.unsupported:
         console.print(Text(f"  unsupported number: {u['text']}", style="red"))
 
