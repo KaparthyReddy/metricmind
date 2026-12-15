@@ -273,10 +273,15 @@ def test_answers_state_which_slice_they_cover(pipeline):
 
 def test_the_agent_ranks_stores_exactly_like_hand_written_sql(pipeline, wh):
     out = run(pipeline, "top 3 stores by revenue last quarter")
-    got = out.result.observations[0].data["rows"]
+    obs = out.result.observations[0]
+    got = obs.data["rows"]
     direct = wh.execute("SELECT s.store_name, SUM(f.net_amount) FROM fact_sales f JOIN dim_store s USING (store_id) "
                         "WHERE f.order_date BETWEEN '2025-10-01' AND '2025-12-31' GROUP BY 1 ORDER BY 2 DESC LIMIT 3").rows
-    assert [r[0] for r in got] == [r[0] for r in direct]
+    detail = (f"\nparsed: time={out.parsed.time} grain={out.parsed.grain} filters={out.parsed.filters}"
+              f"\nplan args: {out.plan.steps[0].args}"
+              f"\nquery that ran: {obs.queries[0]['sql']}\nparams: {obs.queries[0]['params']}"
+              f"\nagent rows: {got}\nhand-written rows: {direct}")
+    assert [r[0] for r in got] == [r[0] for r in direct], detail
     for g, d in zip(got, direct):
-        assert g[1] == pytest.approx(d[1], rel=1e-9)
-    assert out.result.observations[0].data["filters"] == [] and "Filters applied" not in out.composed.text
+        assert g[1] == pytest.approx(d[1], rel=1e-9), detail
+    assert obs.data["filters"] == [] and "Filters applied" not in out.composed.text
