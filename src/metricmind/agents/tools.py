@@ -186,8 +186,9 @@ def _table_obs(tool: str, gr: GovernedResult, cat: Catalog) -> Observation:
         id="", step="", tool=tool, kind="table", ok=True, summary=f"{what}{by}{when}: {len(rows)} row(s)",
         data=data, numbers=_numbers(rows) + [float(len(rows))], uncertified=list(gr.uncertified), notes=list(gr.notes),
         rls_tables=list(gr.rls_tables),
-        queries=[{"request_id": gr.request_id, "kind": gr.kind, "sql": gr.sql, "tables": gr.tables,
-                  "row_filters": gr.rls_tables}])
+        queries=[{"request_id": g.request_id, "kind": g.kind, "sql": g.sql, "tables": g.tables,
+                  "row_filters": g.rls_tables, "period": label, "params": [_jv(p) for p in g.params]}
+                 for g, label in ((cur, "current"), (base, "baseline"))])
 
 
 # ---------------------------------------------------------------------------------------------- tool implementations
