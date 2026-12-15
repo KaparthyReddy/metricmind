@@ -217,3 +217,15 @@ def test_the_whole_catalog_is_understood(catalog, P):
             if len(v) > 2 and v.upper() != "IN":
                 dims = {f.dimension for f in P(f"revenue for {v.replace('_', ' ')}").filters}
                 assert d.name in dims or (d.name == "customer_country" and "country" in dims), (d.name, v)
+
+@pytest.mark.parametrize("word", ["top", "bottom", "best", "worst", "highest", "lowest", "most", "least"])
+def test_ranking_words_are_never_taken_for_filter_values(P, word):
+    for q in (f"{word} 5 stores by revenue", f"{word} 3 regions by orders in 2025",
+              f"which category has the {word} return rate"):
+        assert P(q).filters == [], (q, P(q).filters)
+
+
+def test_values_that_look_like_ranking_words_still_work_when_written_as_values(P):
+    assert flt(P("revenue for tops")) == [("subcategory", "=", "Tops")]
+    assert flt(P("orders of bottoms in 2025")) == [("subcategory", "=", "Bottoms")]
+    assert flt(P("revenue for Tops by region")) == [("subcategory", "=", "Tops")]
