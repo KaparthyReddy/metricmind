@@ -43,6 +43,7 @@ TRIGGERS = frozenset({"by", "per", "each", "every", "across", "which", "top", "b
                       "highest", "lowest", "most", "least", "largest", "smallest", "fewest"})
 NEGATIONS = frozenset({"excluding", "exclude", "except", "without", "not", "ex"})
 ASCENDING_WORDS = frozenset({"bottom", "lowest", "smallest", "least", "fewest"})
+TRIGGER_STEMS = frozenset(stem(w) for w in TRIGGERS)
 
 
 # ---------------------------------------------------------------------------------------------- tokens
@@ -65,6 +66,7 @@ class Entry:
     target: str                         # metric name | dimension name | "dimension|value"
     phrase: tuple[str, ...]
     exact: str | None = None            # required original spelling (two-letter codes)
+    exact_ci: str | None = None         # required spelling, any case ('tops' for the value Tops)
 
 
 def _phrase(label: str) -> tuple[str, ...]:
@@ -96,8 +98,12 @@ class Lexicon:
 
     def _add(self, kind: str, target: str, label: str) -> None:
         phrase = _phrase(label)
-        if phrase:
-            self.entries.append(Entry(kind, target, phrase))
+        if not phrase:
+            return
+        exact_ci = None
+        if kind == "value" and len(phrase) == 1 and phrase[0] in TRIGGER_STEMS:
+            exact_ci = label.lower()        # the value 'Tops' only matches the word 'tops', never the ranking word 'top'
+        self.entries.append(Entry(kind, target, phrase, exact_ci=exact_ci))
 
 
 @dataclass
@@ -114,7 +120,9 @@ def find_spans(tokens: list[Tok], lex: Lexicon) -> list[Span]:
             n = len(e.phrase)
             if i + n > len(tokens):
                 continue
-            if all(tokens[i + k].low == e.phrase[k] for k in range(n)) and (e.exact is None or tokens[i].raw == e.exact):
+            if (all(tokens[i + k].low == e.phrase[k] for k in range(n))
+                    and (e.exact is None or tokens[i].raw == e.exact)
+                    and (e.exact_ci is None or tokens[i].raw.lower() == e.exact_ci)):
                 cands.append(Span(i, i + n, e))
     order = sorted(range(len(cands)), key=lambda j: (-(cands[j].end - cands[j].start), cands[j].start, j))
     taken = [False] * len(tokens)
