@@ -24,6 +24,7 @@ from .governance import (AuditLog, Principal, SqlPolicyEngine, build_guard, chec
                          load_policies)
 from .warehouse import QueryResult, Warehouse
 from .cli_agent import agent_app
+from .cli_ask import ask, chat
 
 console = Console()
 app = typer.Typer(help="metricmind: governed analytics copilot.", no_args_is_help=True, add_completion=False)
