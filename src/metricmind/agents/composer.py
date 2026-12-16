@@ -123,6 +123,19 @@ class Composer:
                         trusted_text=st.trusted, assumptions=assumptions, caveats=[*st.caveats, *notes],
                         sources=st.sources, follow_ups=self._follow_ups(parsed))
 
+    def evidence_only(self, observations: list[Observation]) -> list[str]:
+        """Just the evidence tables, with no narrative: what is shown when the narrative cannot be verified."""
+        st = _State()
+        lines: list[str] = []
+        for o in observations:
+            if not o.ok:
+                continue
+            if o.kind in ("table", "forecast"):
+                lines += [f"**{o.summary}** [{o.id}]", "", *self._table(st, o), ""]
+            elif o.kind == "compare":
+                lines += [f"**{o.summary}** [{o.id}]", "", *self._compare_table(o), ""]
+        return lines
+
     # ------------------------------------------------------------------ dispatch
     def _body(self, st: _State, intent: str, parsed: Parsed | None, ok: list[Observation]) -> list[str]:
         def first(kind: str) -> Observation | None:
