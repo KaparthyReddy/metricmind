@@ -21,8 +21,9 @@ class Repairer(Protocol):
 class ExecutionResult:
     observations: list[Observation] = field(default_factory=list)
     repairs: list[str] = field(default_factory=list)
-    truncated: bool = False                 # the plan had more steps than the budget allows
-    stopped: str | None = None              # why execution ended early, if it did
+    adjustments: list[str] = field(default_factory=list)   # plain-language description of each automatic fix
+    truncated: bool = False                                # the plan had more steps than the budget allows
+    stopped: str | None = None                             # why execution ended early, if it did
     elapsed_ms: float = 0.0
 
 
@@ -32,7 +33,8 @@ class Executor:
         self.tools = tools if tools is not None else TOOLS
         self.max_steps, self.max_repairs, self.max_seconds, self.clock = max_steps, max_repairs, max_seconds, clock
 
-    def run(self, ctx: ToolContext, plan: Plan, repairer: Repairer | None = None, on_step: Callable[[Observation], None] | None = None) -> ExecutionResult:
+    def run(self, ctx: ToolContext, plan: Plan, repairer: Repairer | None = None,
+            on_step: Callable[[Observation], None] | None = None) -> ExecutionResult:
         t0 = self.clock()
         result = ExecutionResult(truncated=len(plan.steps) > self.max_steps)
         counters: dict[str, int] = {}
@@ -49,7 +51,10 @@ class Executor:
                 fixed = repairer.repair(call, obs.error or {}, ctx)
                 if fixed is None:
                     break
-                result.repairs.append(f"{call.id}: {(obs.error or {}).get('message', '')[:140]} -> retried with changed arguments")
+                result.repairs.append(f"{call.id}: {(obs.error or {}).get('message', '')[:140]} -> "
+                                      f"{fixed.purpose or 'retried with changed arguments'}")
+                if fixed.purpose:
+                    result.adjustments.append(fixed.purpose)
                 call = fixed
                 attempts += 1
             prefix = EVIDENCE_PREFIX.get(obs.kind, "e")
