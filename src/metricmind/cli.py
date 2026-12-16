@@ -40,6 +40,8 @@ app.add_typer(policy_app, name="policy")
 app.add_typer(audit_app, name="audit")
 app.add_typer(docs_app, name="docs")
 app.add_typer(agent_app, name="agent")
+app.command("ask")(ask)
+app.command("chat")(chat)
 
 ROLE_OPT = typer.Option("analyst", "--role", "-r", help="role to act as (see: metricmind policy roles)")
 
