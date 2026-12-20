@@ -69,10 +69,21 @@ def test_unsupported_breakdowns_are_repaired_and_disclosed(make_agent):
     assert "adjusted: dropped the breakdown by region" in a.text and "| region |" not in a.text
 
 
-def test_a_wrong_filter_value_is_not_repaired(make_agent):
-    # the heuristic only creates governed values, so exercise the tool path through a pre-parsed question instead
-    a = make_agent().ask("revenue by campaign in 2025", ANN)           # an unavailable breakdown is dropped ...
+def test_unavailable_breakdowns_are_dropped_for_every_metric_kind(make_agent):
+    a = make_agent().ask("revenue by campaign in 2025", ANN)               # campaign exists only for marketing data
     assert a.status == "ok" and any("dropped the breakdown by campaign" in x for x in a.assumptions)
+
+
+def test_a_wrong_filter_value_is_reported_not_repaired(guard, catalog, wh, doc_index, policies):
+    from metricmind.agents import Composer, Executor, HeuristicRepairer, Plan, ToolCall, ToolContext
+    ctx = ToolContext(principal=ANN, guard=guard, catalog=catalog, as_of=wh.as_of(), request_id="r", question="q")
+    plan = Plan(intent="metric", steps=[ToolCall(id="s1", tool="metric_query", args={
+        "metrics": ["revenue"], "filters": [{"dimension": "channel", "value": "pigeon"}]})])
+    res = Executor().run(ctx, plan, HeuristicRepairer(catalog))
+    assert not res.observations[0].ok and res.repairs == [] and res.adjustments == []       # never silently broadened
+    text = Composer(catalog).compose(question="q", parsed=None, plan=plan, observations=res.observations,
+                                     role="analyst", as_of=wh.as_of()).text
+    assert "pigeon" in text and "failed" in text
 
 
 def test_forecasts_without_a_forecaster_are_a_clean_error(make_agent):
@@ -108,7 +119,10 @@ def test_sessions_and_users_are_isolated(make_agent):
     other_session = agent.ask("and for APAC?", ANN, session="s2")
     other_user = agent.ask("and for APAC?", Principal("bob", "analyst"), session="s1")
     for a in (other_session, other_user):
-        assert a.understood_by != "heuristic+memory" and a.status == "no_data"
+        assert a.understood_by != "heuristic+memory"                    # no memory of someone else's conversation
+        assert a.intent == "docs" and "| region | revenue |" not in a.text and "revenue" not in a.plan["steps"][0]["args"].get("metrics", [])
+    own = agent.ask("and for APAC?", ANN, session="s1")
+    assert own.understood_by == "heuristic+memory" and own.intent == "metric"      # the same user and session do remember
 
 
 def test_refusals_are_not_remembered(make_agent):
@@ -132,7 +146,9 @@ def test_the_model_is_not_consulted_for_questions_the_rules_understand(make_agen
     llm = ScriptedLLM([])
     a = make_agent(llm, agent_llm_mode="auto").ask("revenue by region in 2025", ANN)
     assert llm.calls == [] and a.understood_by == "heuristic" and a.status == "ok"
-    assert make_agent(ScriptedLLM([]), agent_llm_mode="never").ask("how much did we sell online", ANN).status == "no_data"
+    never = ScriptedLLM([json.dumps(GOOD_SPEC)])
+    b = make_agent(never, agent_llm_mode="never").ask("how much did we sell online by area in Q3 2025", ANN)
+    assert never.calls == [] and b.understood_by == "heuristic"          # 'never' means never, whatever the answer is
 
 
 def test_always_mode_uses_the_model_for_everything(make_agent):
