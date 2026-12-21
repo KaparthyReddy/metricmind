@@ -267,8 +267,8 @@ def run_metric_compare(ctx: ToolContext, a: MetricCompareArgs) -> Observation:
         uncertified=_uniq(cur.uncertified, base.uncertified), notes=_uniq(cur.notes, base.notes),
         rls_tables=_uniq(cur.rls_tables, base.rls_tables),
         queries=[{"request_id": g.request_id, "kind": g.kind, "sql": g.sql, "tables": g.tables,
-                  "row_filters": g.rls_tables, "period": label}
-                 for g, label in ((cur, "current"), (base, "baseline"))])
+                  "row_filters": g.rls_tables, "period": period, "params": [_jv(p) for p in g.params]}
+                 for g, period in ((cur, "current"), (base, "baseline"))])
 
 
 def run_doc_search(ctx: ToolContext, a: DocSearchArgs) -> Observation:
