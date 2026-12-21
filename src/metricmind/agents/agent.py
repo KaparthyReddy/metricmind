@@ -292,6 +292,7 @@ class Agent:
         try:
             self.guard.audit.record(
                 request_id=run.request_id, user=run.principal.user, role=run.principal.role, action="ask",
+                allowed=a.status in ("ok", "partial", "no_data", "clarify"),
                 question=run.question[:500], intent=a.intent, status=a.status, understood_by=a.understood_by,
                 narrative=a.narrative, flagged=run.flagged, session=bool(run.session),
                 tools=[s.tool for s in run.plan.steps] if run.plan else [],
