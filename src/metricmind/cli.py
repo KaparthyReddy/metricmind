@@ -329,12 +329,17 @@ def audit_tail(n: int = typer.Option(10, "-n")) -> None:
     """Show the latest audit records."""
     recs = AuditLog(_audit_path()).tail(n)
     table = Table(title=f"audit log: last {len(recs)} record(s)")
-    for c in ("seq", "time", "user", "role", "action", "allowed", "detail"):
+    for c in ("seq", "time", "user", "role", "action", "ok", "detail"):
         table.add_column(c)
     for r in recs:
-        detail = r.get("message") or f"{r.get('rows', '')} rows, tables: {', '.join(r.get('tables', []))}"
+        if r.get("action") == "ask":
+            ok = "yes" if r.get("status") in ("ok", "partial", "no_data", "clarify") else "NO"
+            detail = f"{r.get('status')} · {r.get('intent')} · {r.get('elapsed_ms', 0):.0f} ms"
+        else:
+            ok = "yes" if r.get("allowed") else "NO"
+            detail = r.get("message") or f"{r.get('rows', '')} rows, tables: {', '.join(r.get('tables', []))}"
         table.add_row(str(r["seq"]), r["ts"][11:19], str(r.get("user")), str(r.get("role")),
-                      str(r.get("action")), "yes" if r.get("allowed") else "NO", Text(str(detail)[:70]))
+                      str(r.get("action")), ok, Text(str(detail)[:70]))
     console.print(table)
 
 
