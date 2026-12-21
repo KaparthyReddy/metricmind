@@ -571,8 +571,9 @@ class Composer:
         m = label(parsed.metrics[0])
         out: list[str] = []
         avail = self.catalog.available_dimensions(parsed.metrics[:1])
+        pinned = {f.dimension for f in parsed.filters if f.op == "="}
         for d in ("region", "channel", "category"):
-            if d in avail and d not in parsed.dimensions:
+            if d in avail and d not in parsed.dimensions and d not in pinned:
                 out.append(f"Break {m} down by {d}")
                 break
         if parsed.intent not in ("compare", "explain"):
