@@ -269,8 +269,8 @@ class Agent:
             role=run.principal.role, as_of=run.as_of.isoformat(), summary=run.summary or c.summary,
             evidence=self._evidence(res.observations), sources=c.sources, assumptions=c.assumptions,
             caveats=c.caveats, follow_ups=c.follow_ups,
-            steps=[{"id": o.id, "step": o.step, "tool": o.tool, "kind": o.kind, "ok": o.ok, "summary": o.summary,
-                    "purpose": purposes.get(o.step, "")} for o in res.observations],
+            steps=[{"id": o.id, "step": o.step, "tool": o.tool, "kind": o.kind, "ok": o.ok,
+                    "summary": o.summary, "purpose": purposes.get(o.step, "")} for o in res.observations],
             repairs=res.repairs, verified=run.verified, verification=verification, narrative=run.narrative,
             understood_by=run.understood_by, plan=plan.model_dump(mode="json"))
 
