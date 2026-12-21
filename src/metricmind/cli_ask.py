@@ -33,7 +33,8 @@ def _agent(no_llm: bool) -> Agent:
 
 def _step(o) -> None:
     mark = "✓" if o.ok else "✗"
-    console.print(Text(f"  {mark} {o.id}  {o.tool}: {o.summary}", style="dim" if o.ok else "red"))
+    what = getattr(o, "purpose", "") or o.summary
+    console.print(Text(f"  {mark} {o.id}  {o.tool}: {what}", style="dim" if o.ok else "red"))
 
 
 def _render(a: Answer, trace: bool) -> None:
