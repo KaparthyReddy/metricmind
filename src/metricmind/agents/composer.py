@@ -102,6 +102,10 @@ class Composer:
             body = ["I couldn't answer that."] + self._errors(st, bad, role)
         else:
             body = self._body(st, plan.intent, parsed, ok)
+            adjusted = [a for a in assumptions if a.startswith("adjusted:")]
+            if adjusted:
+                body = [f"_Note: I changed your question slightly: {'; '.join(a[len('adjusted: '):] for a in adjusted)}._",
+                        "", *body]
             if st.no_data:
                 status = "no_data"
             if bad:
