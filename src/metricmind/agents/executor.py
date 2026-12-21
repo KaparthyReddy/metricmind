@@ -61,6 +61,7 @@ class Executor:
             counters[prefix] = counters.get(prefix, 0) + 1
             obs.id = f"{prefix}{counters[prefix]}"
             obs.step = call.id
+            obs.purpose = call.purpose
             result.observations.append(obs)
             if on_step is not None:
                 on_step(obs)
