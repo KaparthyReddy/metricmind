@@ -55,6 +55,7 @@ class Observation:
     rls_tables: list[str] = field(default_factory=list)
     queries: list[dict[str, Any]] = field(default_factory=list)
     suspicious: bool = False
+    purpose: str = ""
 
     @property
     def recoverable(self) -> bool:
