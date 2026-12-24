@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     # ---- forecasting ----
     forecast_url: Optional[str] = None        # None = run the model in-process
     model_dir: Path = Path("var/models")
+    forecast_enabled: bool = True
+    forecast_history_days: int = 730
+    forecast_api_key: Optional[str] = None
 
     # ---- AWS (endpoint set = LocalStack) ----
     aws_endpoint_url: Optional[str] = None
