@@ -39,10 +39,11 @@ def test_invalid_requests_are_rejected(client, patch):
     assert client.post("/predict", json=body(**patch), headers=KEY).status_code == 422
 
 
-def test_non_finite_numbers_are_rejected(client):
+def test_non_finite_numbers_are_rejected_without_echoing_the_input(client):
     text = json.dumps(body(values=VALUES[:-1] + [float("nan")]))
     r = client.post("/predict", content=text, headers={**KEY, "content-type": "application/json"})
-    assert r.status_code == 422
+    assert r.status_code == 422 and "NaN" not in r.text and "nan" not in r.text.lower().replace("finite", "")
+    assert r.json()["detail"][0]["loc"] == ["body", "values"] and "finite" in r.json()["detail"][0]["msg"]
 
 
 def test_the_remote_predictor_matches_the_local_one(client):
