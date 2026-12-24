@@ -43,6 +43,7 @@ class Executor:
             if self.clock() - t0 > self.max_seconds:
                 result.stopped = f"the time budget of {self.max_seconds:g}s ran out before step '{call.id}'"
                 break
+            original_purpose = call.purpose
             attempts = 0
             while True:
                 obs = run_tool(ctx, call, self.tools)
@@ -61,7 +62,7 @@ class Executor:
             counters[prefix] = counters.get(prefix, 0) + 1
             obs.id = f"{prefix}{counters[prefix]}"
             obs.step = call.id
-            obs.purpose = call.purpose
+            obs.purpose = original_purpose
             result.observations.append(obs)
             if on_step is not None:
                 on_step(obs)
