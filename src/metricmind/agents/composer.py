@@ -527,8 +527,19 @@ class Composer:
             lines.append(f"Expected total over the period: **{fmt(total, u)}**.")
         bt = d.get("backtest") or {}
         if "mape" in bt and "baseline_mape" in bt:
-            lines.append(f"On held-out history the model's average error (MAPE) was **{fmt(bt['mape'], 'ratio')}**, "
-                         f"against **{fmt(bt['baseline_mape'], 'ratio')}** for a seasonal-naive baseline.")
+            if abs(bt["mape"] - bt["baseline_mape"]) < 1e-12:
+                lines.append(f"On held-out history this method's weighted average error was **{fmt(bt['mape'], 'ratio')}**.")
+            else:
+                lines.append(f"On held-out history the model's weighted average error was **{fmt(bt['mape'], 'ratio')}**, "
+                             f"against **{fmt(bt['baseline_mape'], 'ratio')}** for a seasonal-naive baseline.")
+        if "coverage" in bt:
+            lines.append(f"In that evaluation the actual value fell inside the interval **{fmt(bt['coverage'], 'ratio')}** "
+                         f"of the time.")
+        note = "The lower and upper columns are an 80% prediction interval (the 10th to the 90th percentile)."
+        st.trusted.append(note)
+        lines.append(note)
+        if d.get("model"):
+            lines.append(f"Method: `{d['model']}`.")
         return lines + ["", *self._table(st, obs)]
 
     # ------------------------------------------------------------------ errors and notes
