@@ -27,5 +27,8 @@ def build_agent(settings: Settings | None = None, *, guard: Guard | None = None,
             memory_store = FileMemoryStore(s.var_dir / "memory")
         else:
             raise CatalogError("the dynamodb memory backend arrives with the AWS adapters; use 'file' or 'memory'")
+    if forecaster is None and s.forecast_enabled:
+        from ..forecast import build_forecaster
+        forecaster = build_forecaster(s, guard)
     return Agent(guard=guard, catalog=guard.catalog, docs=docs, settings=s, llm=llm, forecaster=forecaster,
                  memory=SessionMemory(memory_store, max_turns=s.memory_turns))
