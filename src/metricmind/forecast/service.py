@@ -5,6 +5,8 @@ from typing import Optional
 
 import numpy as np
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from ..config import get_settings
@@ -41,6 +43,11 @@ def create_app(predictor: Optional[Predictor] = None, *, api_key: Optional[str] 
     predictor = predictor or build_local_predictor(settings)
     key = api_key if api_key is not None else settings.forecast_api_key
     app = FastAPI(title="metricmind forecast service")
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request, exc: RequestValidationError) -> JSONResponse:
+        # say which field is wrong and why, but never echo the submitted values back
+        detail = [{"loc": [str(x) for x in e.get("loc", ())], "msg": str(e.get("msg", ""))} for e in exc.errors()]
+        return JSONResponse(status_code=422, content={"detail": detail})
 
     def require_key(x_api_key: Optional[str] = Header(default=None)) -> None:
         if key and not (x_api_key and secrets.compare_digest(x_api_key, key)):
