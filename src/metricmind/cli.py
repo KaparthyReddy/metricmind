@@ -26,6 +26,8 @@ from .warehouse import QueryResult, Warehouse
 from .cli_agent import agent_app
 from .cli_ask import ask, chat
 
+from .cli_forecast import forecast_app
+
 console = Console()
 app = typer.Typer(help="metricmind: governed analytics copilot.", no_args_is_help=True, add_completion=False)
 data_app = typer.Typer(help="Synthetic warehouse.", no_args_is_help=True)
@@ -40,6 +42,7 @@ app.add_typer(policy_app, name="policy")
 app.add_typer(audit_app, name="audit")
 app.add_typer(docs_app, name="docs")
 app.add_typer(agent_app, name="agent")
+app.add_typer(forecast_app, name="forecast")
 app.command("ask")(ask)
 app.command("chat")(chat)
 
